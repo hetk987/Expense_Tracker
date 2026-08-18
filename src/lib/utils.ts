@@ -1,8 +1,9 @@
 import { type ClassValue, clsx } from "clsx"
+import { twMerge } from "tailwind-merge"
 import { TransactionFilters } from "@/types"
 
 export function cn(...inputs: ClassValue[]) {
-    return clsx(inputs)
+    return twMerge(clsx(inputs))
 }
 
 /**

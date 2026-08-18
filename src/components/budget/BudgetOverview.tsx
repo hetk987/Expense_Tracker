@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { BudgetProgress, BudgetSummary } from "@/types";
 import { getAllBudgetProgress, getBudgetSummary } from "@/app/actions";
-import { useTheme } from "@/hooks/useTheme";
 import { formatCurrency } from "@/lib/utils";
 import {
   Target,
@@ -23,7 +22,6 @@ interface BudgetOverviewProps {
 export default function BudgetOverview({
   className = "",
 }: BudgetOverviewProps) {
-  const isDark = useTheme();
   const [budgetProgress, setBudgetProgress] = useState<BudgetProgress[]>([]);
   const [budgetSummary, setBudgetSummary] = useState<BudgetSummary | null>(
     null

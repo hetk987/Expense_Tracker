@@ -17,7 +17,6 @@ import {
   getCommonChartOptions,
   getThemeColors,
 } from "@/lib/chartConfig";
-import { useTheme } from "@/hooks/useTheme";
 
 ChartJS.register(
   CategoryScale,
@@ -37,7 +36,6 @@ export default function CategoryBarChart({
   data,
   title = "Spending by Category",
 }: CategoryBarChartProps) {
-  const isDark = useTheme();
 
   // Handle undefined or null data
   if (!data || data.length === 0) {
@@ -109,31 +107,30 @@ export default function CategoryBarChart({
       {
         label: "Amount ($)",
         data: validData.map((item) => Math.abs(item.amount)),
-        backgroundColor: CHART_COLORS.primary
-          .slice(0, validData.length)
-          .map((color) => (isDark ? color + "40" : color + "20")),
-        borderColor: CHART_COLORS.primary.slice(0, validData.length),
-        borderWidth: 2,
-        borderRadius: 8,
+        // Bars encode magnitude, and the axis already names each category, so
+        // this is one hue — not the categorical ramp. Coloring every bar
+        // differently would be decoration masquerading as information.
+        backgroundColor: CHART_COLORS.semantic.budget,
+        hoverBackgroundColor: CHART_COLORS.semantic.expense,
+        borderWidth: 0,
+        borderRadius: 4,
         borderSkipped: false,
-        hoverBackgroundColor: CHART_COLORS.primary
-          .slice(0, validData.length)
-          .map((color) => (isDark ? color + "60" : color + "40")),
-        hoverBorderColor: CHART_COLORS.primary.slice(0, validData.length),
-        hoverBorderWidth: 3,
       },
     ],
   };
 
+  const common = getCommonChartOptions<"bar">();
+  const theme = getThemeColors();
+
   const options: ChartOptions<"bar"> = {
-    ...getCommonChartOptions(isDark),
+    ...common,
     plugins: {
-      ...getCommonChartOptions(isDark).plugins,
+      ...common.plugins,
       legend: {
         display: false,
       },
       tooltip: {
-        ...getCommonChartOptions(isDark).plugins?.tooltip,
+        ...common.plugins?.tooltip,
         callbacks: {
           label: function (context: any) {
             const label = context.label || "";
@@ -148,10 +145,10 @@ export default function CategoryBarChart({
     scales: {
       x: {
         grid: {
-          color: getThemeColors(isDark).grid,
+          color: theme.grid,
         },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
+          color: theme.text.muted,
           font: {
             size: 12,
             family:
@@ -167,10 +164,10 @@ export default function CategoryBarChart({
       },
       y: {
         grid: {
-          color: getThemeColors(isDark).grid,
+          color: theme.grid,
         },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
+          color: theme.text.muted,
           font: {
             size: 12,
             family:

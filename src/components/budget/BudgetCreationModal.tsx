@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { Budget, CreateBudgetRequest, PlaidAccount } from "@/types";
-import { useTheme } from "@/hooks/useTheme";
 import {
   X,
   DollarSign,
@@ -72,7 +71,6 @@ export default function BudgetCreationModal({
   categories,
   loading = false,
 }: BudgetCreationModalProps) {
-  const isDark = useTheme();
   const isEditing = !!budget;
 
   const [formData, setFormData] = useState<CreateBudgetRequest>({

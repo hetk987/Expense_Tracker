@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from "react";
 import { BudgetProgress } from "@/types";
-import { useTheme } from "@/hooks/useTheme";
 import { formatCurrency } from "@/lib/utils";
 import {
   TrendingUp,
@@ -32,7 +31,6 @@ export default function BudgetProgressCard({
   className = "",
 }: BudgetProgressCardProps) {
   const [transactionsExpanded, setTransactionsExpanded] = useState(false);
-  const isDark = useTheme();
   const {
     budget,
     spent,

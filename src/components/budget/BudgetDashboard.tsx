@@ -17,7 +17,6 @@ import {
     getAccounts,
     getCategories,
 } from "@/app/actions";
-import { useTheme } from "@/hooks/useTheme";
 import { formatCurrency } from "@/lib/utils";
 import BudgetProgressCard from "./BudgetProgressCard";
 import BudgetCreationModal from "./BudgetCreationModal";
@@ -43,7 +42,6 @@ interface BudgetDashboardProps {
 export default function BudgetDashboard({
     className = "",
 }: BudgetDashboardProps) {
-    const isDark = useTheme();
 
     // State
     const [budgetProgress, setBudgetProgress] = useState<BudgetProgress[]>([]);

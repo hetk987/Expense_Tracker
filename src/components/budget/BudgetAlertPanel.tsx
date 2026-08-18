@@ -9,7 +9,6 @@ import {
   sendWeeklySummary,
   resendAlertEmail,
 } from "@/app/actions";
-import { useTheme } from "@/hooks/useTheme";
 import { formatCurrency } from "@/lib/utils";
 import { useUser } from "@clerk/nextjs";
 import {
@@ -31,7 +30,6 @@ interface BudgetAlertPanelProps {
 export default function BudgetAlertPanel({
   className = "",
 }: BudgetAlertPanelProps) {
-  const isDark = useTheme();
   const { user } = useUser();
   const [alerts, setAlerts] = useState<BudgetAlert[]>([]);
   const [loading, setLoading] = useState(true);

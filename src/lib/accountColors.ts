@@ -1,18 +1,23 @@
 import { PlaidAccount } from '@/types';
+import { CHART_COLORS } from '@/lib/chartConfig';
 
-// Legible in both light and dark themes.
+/**
+ * Card swatches are derived from the validated chart ramp rather than defined
+ * separately, so the two palettes cannot drift apart. Users see these on
+ * /accounts; they also drive transaction-row left borders and per-card slices.
+ */
 export const CARD_COLORS = [
-    { name: 'Blue', value: '#007AFF' },
-    { name: 'Purple', value: '#AF52DE' },
-    { name: 'Amber', value: '#FF9500' },
-    { name: 'Green', value: '#34C759' },
-    { name: 'Pink', value: '#FF2D92' },
-    { name: 'Cyan', value: '#5AC8FA' },
-    { name: 'Red', value: '#FF3B30' },
-    { name: 'Yellow', value: '#FFCC02' },
+    { name: 'Rust', value: CHART_COLORS.categorical[0] },
+    { name: 'Teal', value: CHART_COLORS.categorical[1] },
+    { name: 'Ochre', value: CHART_COLORS.categorical[2] },
+    { name: 'Indigo', value: CHART_COLORS.categorical[3] },
+    { name: 'Olive', value: CHART_COLORS.categorical[4] },
+    { name: 'Plum', value: CHART_COLORS.categorical[5] },
+    { name: 'Sage', value: CHART_COLORS.categorical[6] },
+    { name: 'Stone', value: CHART_COLORS.other },
 ] as const;
 
-const DEFAULT_COLOR = '#8E8E93';
+const DEFAULT_COLOR = CHART_COLORS.other;
 
 /**
  * Deterministic fallback color for accounts that haven't had one picked yet,

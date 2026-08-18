@@ -2,100 +2,106 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Warm editorial — Ochre & Sage.
+ * Single source of truth for color. Channel triplets (R G B) so Tailwind's
+ * alpha modifiers work: bg-primary/10, border-border/60, etc.
+ *
+ * Each hue has a mid-tone fill and a darker `-ink`. Verified contrast on
+ * canvas #FAF7F0: ink 14.0 | ink-muted 5.4 | primary-ink 4.9 | positive-ink 7.0
+ * | negative 5.1 | warning-ink 5.0 | border-input 3.2 (WCAG 1.4.11).
+ * The fills are AA-large/UI only — never use them for small text.
+ */
 @layer base {
-  body {
-    @apply bg-gray-50 text-gray-900 transition-colors duration-200;
+  :root {
+    /* Surfaces */
+    --canvas: 250 247 240;          /* #FAF7F0 bone */
+    --surface: 255 253 248;         /* #FFFDF8 warm white — lifts off canvas */
+    --surface-sunken: 243 238 227;  /* #F3EEE3 wells, tracks, zebra */
+
+    /* Lines */
+    --border: 232 224 210;          /* #E8E0D2 hairline */
+    --border-strong: 216 205 185;   /* #D8CDB9 dividers with presence */
+    --border-input: 147 138 123;    /* #938A7B form controls, 3:1 */
+
+    /* Text */
+    --ink: 42 38 33;                /* #2A2621 espresso */
+    --ink-muted: 110 101 88;        /* #6E6558 secondary */
+    --ink-subtle: 147 138 123;      /* #938A7B icons, placeholders */
+
+    /* Ochre — brand */
+    --primary: 180 118 42;          /* #B4762A fills, accents, charts */
+    --primary-ink: 150 96 31;       /* #96601F button fill, links, text */
+    --primary-tint: 247 235 210;    /* #F7EBD2 */
+
+    /* Sage — money in */
+    --positive: 107 142 90;         /* #6B8E5A */
+    --positive-ink: 67 92 51;       /* #435C33 */
+    --positive-tint: 225 235 219;   /* #E1EBDB */
+
+    /* Rust — money out */
+    --negative: 176 74 47;          /* #B04A2F */
+    --negative-ink: 122 48 32;      /* #7A3020 */
+    --negative-tint: 245 220 211;   /* #F5DCD3 */
+
+    /* Honey — attention */
+    --warning: 201 152 43;          /* #C9982B fills only, never text */
+    --warning-ink: 138 101 16;      /* #8A6510 */
+    --warning-tint: 248 234 194;    /* #F8EAC2 */
   }
 
-  .dark body {
-    @apply bg-gray-900 text-gray-100;
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-size: 0.9375rem; /* 15px — tighter than default, reads designed */
+    line-height: 1.6;
+  }
+
+  /* Fraunces carries the editorial voice. Soft/wonk are dialled in per size:
+     large display leans wonky, small headings stay composed. */
+  .font-display {
+    font-variation-settings: "SOFT" 40, "WONK" 1;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    @apply bg-primary/20 text-ink;
+  }
+
+  /* Money must never jitter between pages. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
   }
 }
 
 @layer components {
-  .btn-primary {
-    @apply bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200;
+  /* Small caps eyebrow — the signature editorial label. */
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.08em] text-ink-subtle;
   }
 
-  .btn-secondary {
-    @apply bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-lg transition-colors duration-200;
-  }
-
-  .dark .btn-secondary {
-    @apply bg-gray-700 hover:bg-gray-600 text-gray-200;
-  }
-
-  .card {
-    @apply bg-white rounded-lg shadow-sm border border-gray-200 p-6 transition-colors duration-200;
-  }
-
-  .dark .card {
-    @apply bg-gray-800 border-gray-700;
-  }
-
-  .input-field {
-    @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors duration-200;
-  }
-
-  .dark .input-field {
-    @apply bg-gray-700 border-gray-600 text-gray-100 placeholder-gray-400;
-  }
-
-  .dark .input-field:focus {
-    @apply border-primary-500;
-  }
-
-  /* Chart container dark mode */
-  .dark .chart-container {
-    @apply bg-gray-800 border-gray-700;
-  }
-
-  /* Badge dark mode */
-  .dark .badge-secondary {
-    @apply bg-gray-700 text-gray-200;
-  }
-
-  .dark .badge-outline {
-    @apply border-gray-600 text-gray-300;
-  }
-
-  /* Navigation dark mode */
-  .dark .nav-active {
-    @apply bg-primary-900 text-primary-200;
-  }
-
-  .dark .nav-inactive {
-    @apply text-gray-300 hover:text-gray-100 hover:bg-gray-700;
-  }
-
-  /* Header dark mode */
-  .dark .header {
-    @apply bg-gray-800 border-gray-700;
-  }
-
-  /* Loading spinner dark mode */
-  .dark .loading-spinner {
-    @apply border-primary-500;
-  }
-
-  /* Custom scrollbar styles */
   .scrollbar-thin {
     scrollbar-width: thin;
   }
 
   .scrollbar-thin::-webkit-scrollbar {
     height: 6px;
+    width: 6px;
   }
 
   .scrollbar-thin::-webkit-scrollbar-track {
-    @apply bg-gray-100 dark:bg-gray-800 rounded-full;
+    @apply bg-surface-sunken rounded-full;
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 dark:bg-gray-600 rounded-full;
+    @apply bg-border-strong rounded-full;
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    @apply bg-gray-400 dark:bg-gray-500;
+    @apply bg-ink-subtle;
   }
 }

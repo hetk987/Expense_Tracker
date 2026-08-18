@@ -19,7 +19,6 @@ import {
   getCommonChartOptions,
   getThemeColors,
 } from "@/lib/chartConfig";
-import { useTheme } from "@/hooks/useTheme";
 import { BarChart } from "lucide-react";
 
 ChartJS.register(
@@ -42,7 +41,6 @@ export default function SpendingBarChart({
   data,
   title = "Spending Over Time",
 }: SpendingBarChartProps) {
-  const isDark = useTheme();
 
   // Handle undefined or null data
   if (!data || data.length === 0) {
@@ -105,6 +103,9 @@ export default function SpendingBarChart({
     );
   }
 
+  const common = getCommonChartOptions<"bar">();
+  const theme = getThemeColors();
+
   const chartData = {
     labels: validData.map((item) => item.date),
     datasets: [
@@ -112,32 +113,31 @@ export default function SpendingBarChart({
         label: "Daily Spending",
         data: validData.map((item) => Math.abs(item.amount)),
         borderColor: CHART_COLORS.semantic.expense,
-        backgroundColor: isDark
-          ? CHART_COLORS.semantic.expense + "20"
-          : CHART_COLORS.semantic.expense + "10",
-        borderWidth: 3,
+        backgroundColor: CHART_COLORS.semantic.expense + "1A",
+        borderWidth: 2,
         fill: true,
-        tension: 0.4,
+        tension: 0.35,
         pointBackgroundColor: CHART_COLORS.semantic.expense,
-        pointBorderColor: isDark ? "#1F2937" : "#FFFFFF",
-        pointBorderWidth: 3,
-        pointRadius: 6,
-        pointHoverRadius: 8,
+        pointBorderColor: theme.background,
+        pointBorderWidth: 2,
+        // Points appear on hover only — a dot on every day is noise.
+        pointRadius: 0,
+        pointHoverRadius: 5,
         pointHoverBackgroundColor: CHART_COLORS.semantic.expense,
-        pointHoverBorderColor: isDark ? "#374151" : "#F3F4F6",
+        pointHoverBorderColor: theme.background,
         pointHoverBorderWidth: 4,
       },
     ],
   };
 
   const options: ChartOptions<"bar"> = {
-    ...getCommonChartOptions(isDark),
+    ...common,
     plugins: {
-      ...getCommonChartOptions(isDark).plugins,
+      ...common.plugins,
       legend: {
         position: "top" as const,
         labels: {
-          color: getThemeColors(isDark).text.secondary,
+          color: theme.text.muted,
           usePointStyle: true,
           font: {
             size: 13,
@@ -149,7 +149,7 @@ export default function SpendingBarChart({
         },
       },
       tooltip: {
-        ...getCommonChartOptions(isDark).plugins?.tooltip,
+        ...common.plugins?.tooltip,
         callbacks: {
           label: function (context: any) {
             const label = context.label || "";
@@ -164,10 +164,10 @@ export default function SpendingBarChart({
     scales: {
       x: {
         grid: {
-          color: getThemeColors(isDark).grid,
+          color: theme.grid,
         },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
+          color: theme.text.muted,
           font: {
             size: 12,
             family:
@@ -181,10 +181,10 @@ export default function SpendingBarChart({
       },
       y: {
         grid: {
-          color: getThemeColors(isDark).grid,
+          color: theme.grid,
         },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
+          color: theme.text.muted,
           font: {
             size: 12,
             family:

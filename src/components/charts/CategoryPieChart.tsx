@@ -11,13 +11,7 @@ import {
   ChartOptions,
 } from "chart.js";
 import { CategoryData } from "@/types";
-import {
-  CHART_COLORS,
-  getCommonChartOptions,
-  getThemeColors,
-} from "@/lib/chartConfig";
-import { useTheme } from "@/hooks/useTheme";
-import { useEffect, useRef } from "react";
+import { chartFont, getThemeColors, seriesColor } from "@/lib/chartConfig";
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale);
 
@@ -32,17 +26,6 @@ export default function CategoryPieChart({
   title = "Spending by Category",
   colors,
 }: CategoryPieChartProps) {
-  const isDark = useTheme();
-  const chartRef = useRef<ChartJS<"pie"> | null>(null);
-
-  // Force update legend colors when theme changes
-  useEffect(() => {
-    if (chartRef.current) {
-      // Force chart update to apply new colors
-      chartRef.current.update();
-    }
-  }, [isDark]);
-
   // Handle undefined or null data
   if (!data || data.length === 0) {
     return (
@@ -107,19 +90,24 @@ export default function CategoryPieChart({
     );
   }
 
+  const theme = getThemeColors();
+  const family = chartFont();
+
   const chartData = {
     labels: validData.map((item) => item.category),
     datasets: [
       {
         data: validData.map((item) => Math.abs(item.amount)),
-        backgroundColor: (colors && colors.length > 0
-          ? colors
-          : CHART_COLORS.primary
-        ).slice(0, validData.length),
-        borderWidth: 3,
-        borderColor: isDark ? "#1F2937" : "#FFFFFF",
-        hoverBorderWidth: 4,
-        hoverBorderColor: isDark ? "#374151" : "#F3F4F6",
+        backgroundColor: validData.map((_, i) =>
+          colors && colors.length > 0
+            ? (colors[i] ?? theme.text.muted)
+            : seriesColor(i)
+        ),
+        // A 2px surface gap between slices instead of a heavy ring.
+        borderWidth: 2,
+        borderColor: theme.background,
+        hoverBorderWidth: 2,
+        hoverBorderColor: theme.background,
       },
     ],
   };
@@ -131,36 +119,33 @@ export default function CategoryPieChart({
       legend: {
         position: "bottom" as const,
         labels: {
-          color: getThemeColors(isDark).legend.text,
+          color: theme.legend.text,
           padding: 24,
           usePointStyle: true,
           font: {
             size: 13,
-            family:
-              '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            family,
             weight: 500,
           },
         },
       },
       tooltip: {
-        backgroundColor: getThemeColors(isDark).tooltip.background,
-        titleColor: getThemeColors(isDark).tooltip.text,
-        bodyColor: getThemeColors(isDark).text.secondary,
-        borderColor: getThemeColors(isDark).tooltip.border,
-        borderWidth: 1,
+        backgroundColor: theme.tooltip.background,
+        titleColor: theme.tooltip.text,
+        bodyColor: theme.tooltip.text,
+        borderColor: theme.tooltip.border,
+        borderWidth: 0,
         cornerRadius: 12,
         displayColors: true,
         padding: 12,
         titleFont: {
           size: 14,
           weight: 600,
-          family:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          family,
         },
         bodyFont: {
           size: 13,
-          family:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          family,
         },
         callbacks: {
           label: function (context: any) {
@@ -180,30 +165,17 @@ export default function CategoryPieChart({
     },
     elements: {
       arc: {
-        borderWidth: 3,
-        borderColor: isDark ? "#1F2937" : "#FFFFFF",
-        hoverBorderWidth: 4,
-        hoverBorderColor: isDark ? "#374151" : "#F3F4F6",
-      },
-    },
-    animation: {
-      onComplete: () => {
-        // Manually update legend colors after animation completes
-        setTimeout(() => {
-          const legendItems = document.querySelectorAll(".chartjs-legend-item");
-          legendItems.forEach((item) => {
-            if (item instanceof HTMLElement) {
-              item.style.color = getThemeColors(isDark).legend.text;
-            }
-          });
-        }, 100);
+        borderWidth: 2,
+        borderColor: theme.background,
+        hoverBorderWidth: 2,
+        hoverBorderColor: theme.background,
       },
     },
   };
 
   return (
     <div className="h-full w-full">
-      <Pie data={chartData} options={options} ref={chartRef} />
+      <Pie data={chartData} options={options} />
     </div>
   );
 }
