@@ -24,7 +24,7 @@ export class EmailService {
         this.config = {
             apiKey: process.env.RESEND_API_KEY || '',
             fromEmail: process.env.FROM_EMAIL || 'onboarding@resend.dev',
-            fromName: process.env.FROM_NAME || 'Expense Tracker',
+            fromName: process.env.FROM_NAME || "Het's Expenses",
         };
 
         // Initialize Resend client
@@ -74,85 +74,6 @@ export class EmailService {
             return true;
         } catch (error) {
             console.error('Error sending budget alert email:', error);
-            return false;
-        }
-    }
-
-    /**
-     * Send a test email to verify email configuration
-     */
-    async sendTestEmail(userEmail: string, userName: string): Promise<boolean> {
-        // Check if API key is configured
-        if (!this.config.apiKey) {
-            console.warn('Resend API key not configured. Set RESEND_API_KEY environment variable.');
-            return false;
-        }
-
-        try {
-            const subject = '✅ Test Email - Expense Tracker';
-            const html = `
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Test Email</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; background-color: #f9fafb; }
-        .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; }
-        .header { background-color: #10b981; color: white; padding: 24px; text-align: center; }
-        .content { padding: 24px; }
-        .footer { background-color: #f9fafb; padding: 16px; text-align: center; color: #6b7280; font-size: 14px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>✅ Test Email Successful!</h1>
-        </div>
-        <div class="content">
-            <p>Hi ${userName},</p>
-            <p>This is a test email from your Expense Tracker application.</p>
-            <p>If you received this email, your email configuration is working correctly! 🎉</p>
-            <p>You'll receive budget alerts and weekly summaries at this email address.</p>
-        </div>
-        <div class="footer">
-            <p>This is a test email from Expense Tracker</p>
-        </div>
-    </div>
-</body>
-</html>`;
-
-            const text = `Test Email - Expense Tracker
-
-Hi ${userName},
-
-This is a test email from your Expense Tracker application.
-
-If you received this email, your email configuration is working correctly!
-
-You'll receive budget alerts and weekly summaries at this email address.
-
-Best regards,
-Expense Tracker Team`;
-
-            const result = await this.resend.emails.send({
-                from: `${this.config.fromName} <${this.config.fromEmail}>`,
-                to: userEmail,
-                subject,
-                html,
-                text,
-            });
-
-            if (result.error) {
-                console.error('Resend API error:', result.error);
-                return false;
-            }
-
-            console.log('Test email sent successfully:', result.data?.id);
-            return true;
-        } catch (error) {
-            console.error('Error sending test email:', error);
             return false;
         }
     }
@@ -277,7 +198,7 @@ Expense Tracker Team`;
             <p>To review your budget and spending details, click the button below:</p>
             <p><a href="${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/budgets" class="button">View Budget Dashboard</a></p>
             
-            <p>Best regards,<br>Your Expense Tracker Team</p>
+            <p>— Het</p>
         </div>
         <div class="footer">
             <p>You're receiving this email because you have budget alerts enabled. You can manage your notification preferences in your account settings.</p>
@@ -301,7 +222,7 @@ ${progress.daysRemaining > 0 ? `- Days remaining: ${progress.daysRemaining}` : '
 View your budget dashboard: ${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/budgets
 
 Best regards,
-Your Expense Tracker Team
+— Het
 `;
 
         return { subject, html, text };
@@ -400,7 +321,7 @@ Your Expense Tracker Team
             
             <p>Keep up the great work managing your finances!</p>
             
-            <p>Best regards,<br>Your Expense Tracker Team</p>
+            <p>— Het</p>
         </div>
         <div class="footer">
             <p>You're receiving this weekly summary because you have budget notifications enabled.</p>
@@ -431,7 +352,7 @@ ${budgetProgressList.map(progress => {
 View your detailed budget dashboard: ${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/budgets
 
 Best regards,
-Your Expense Tracker Team
+— Het
 `;
 
         return { subject, html, text };

@@ -30,30 +30,6 @@ export function parseTransactionFilters(searchParams: URLSearchParams): Transact
     };
 }
 
-/**
- * Utility function to build URL search parameters from TransactionFilters
- * Eliminates redundant parameter building in API client methods
- */
-export function buildTransactionParams(filters: TransactionFilters): URLSearchParams {
-    const params = new URLSearchParams();
-
-    if (filters.accountId) params.append('accountId', filters.accountId);
-    if (filters.accountIds && filters.accountIds.length > 0) {
-        params.append('accountIds', filters.accountIds.join(','));
-    }
-    if (filters.startDate) params.append('startDate', filters.startDate);
-    if (filters.endDate) params.append('endDate', filters.endDate);
-    if (filters.limit) params.append('limit', filters.limit.toString());
-    if (filters.offset) params.append('offset', filters.offset.toString());
-    if (filters.category) params.append('category', filters.category);
-    if (filters.search) params.append('search', filters.search);
-    if (filters.status) params.append('status', filters.status);
-    if (filters.sortBy) params.append('sortBy', filters.sortBy);
-    if (filters.sortOrder) params.append('sortOrder', filters.sortOrder);
-
-    return params;
-}
-
 export function formatCurrency(amount: number): string {
     return new Intl.NumberFormat('en-US', {
         style: 'currency',
@@ -68,21 +44,6 @@ export function formatDate(dateString: string): string {
         month: 'short',
         day: 'numeric',
     }).format(date);
-}
-
-export function formatDateTime(dateString: string): string {
-    const date = createLocalDate(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(date);
-}
-
-export function getMonthName(date: Date): string {
-    return date.toLocaleDateString('en-US', { month: 'long' });
 }
 
 /**
@@ -142,18 +103,6 @@ export function getInitialFilters(overrideStartDate?: string | null): Transactio
     };
 }
 
-export function getCurrentMonthRange() {
-    const now = new Date();
-    // Use UTC to avoid timezone issues
-    const startOfMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
-    const endOfMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0));
-
-    return {
-        startDate: toDateString(startOfMonth),
-        endDate: toDateString(endOfMonth),
-    };
-}
-
 export function getCurrentYearRange() {
     const now = new Date();
     // Use UTC to avoid timezone issues
@@ -163,28 +112,6 @@ export function getCurrentYearRange() {
     return {
         startDate: toDateString(startOfYear),
         endDate: toDateString(endOfYear),
-    };
-}
-
-export function getLast30DaysRange() {
-    const now = new Date();
-    // Use UTC to avoid timezone issues when subtracting days
-    const nowUTC = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    const thirtyDaysAgo = new Date(nowUTC.getTime() - 30 * 24 * 60 * 60 * 1000);
-
-    return {
-        startDate: toDateString(thirtyDaysAgo),
-        endDate: toDateString(nowUTC),
-    };
-}
-
-export function getEarliestTransactionDateRange(earliestDate: string) {
-    const now = new Date();
-    const nowUTC = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-
-    return {
-        startDate: earliestDate,
-        endDate: toDateString(nowUTC),
     };
 }
 

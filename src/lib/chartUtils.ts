@@ -143,18 +143,6 @@ export function processTimeSeriesData(
     return timeSeriesData
 }
 
-export function getAvailableCategories(transactions: PlaidTransaction[]): string[] {
-    const categories = new Set<string>()
-
-    transactions.forEach(transaction => {
-        if (transaction.category) {
-            categories.add(transaction.category)
-        }
-    })
-
-    return Array.from(categories).sort()
-}
-
 export function getTopSpendingCategories(transactions: PlaidTransaction[]): CategoryData[] {
     const categoryData = processCategoryData(transactions)
     return categoryData
@@ -211,12 +199,51 @@ export function calculateCreditCardMetrics(transactions: PlaidTransaction[]) {
     }
 }
 
-export function processTransactionsForCharts(transactions: PlaidTransaction[]) {
-    const categoryBreakdown = processCategoryData(transactions)
-    const topCategories = processCategoryData(transactions)
+export interface AccountSpendingData {
+    accountId: string;
+    accountName: string;
+    amount: number;
+    count: number;
+    percentage: number;
+}
 
-    return {
-        categoryBreakdown,
-        topCategories
-    }
+/**
+ * Groups spending by card/account instead of by category, for the
+ * per-card spending chart.
+ */
+export function processAccountData(
+    transactions: PlaidTransaction[],
+    accounts: { id: string; name: string; mask?: string }[]
+): AccountSpendingData[] {
+    const accountMap = new Map<string, { amount: number; count: number }>()
+
+    const filteredTransactions = filterOutCreditCardPayments(transactions)
+
+    filteredTransactions.forEach(transaction => {
+        if (transaction.amount > 0) {
+            const current = accountMap.get(transaction.accountId) || { amount: 0, count: 0 }
+            accountMap.set(transaction.accountId, {
+                amount: current.amount + Math.abs(transaction.amount),
+                count: current.count + 1
+            })
+        }
+    })
+
+    const totalAmount = Array.from(accountMap.values()).reduce((sum, item) => sum + item.amount, 0)
+
+    return Array.from(accountMap.entries())
+        .map(([accountId, { amount, count }]) => {
+            const account = accounts.find(a => a.id === accountId)
+            const accountName = account
+                ? `${account.name}${account.mask ? ` ••••${account.mask}` : ''}`
+                : 'Unknown Card'
+            return {
+                accountId,
+                accountName,
+                amount,
+                count,
+                percentage: totalAmount > 0 ? (amount / totalAmount) * 100 : 0
+            }
+        })
+        .sort((a, b) => b.amount - a.amount)
 } 

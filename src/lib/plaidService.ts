@@ -1,9 +1,11 @@
 import { Configuration, PlaidApi, PlaidEnvironments, Products, CountryCode } from 'plaid';
 import { prisma } from './prismaClient';
 import { getCurrentYearRange, createLocalDate, toDateString } from './utils';
-import { TRANSACTION_LIMITS, PAGINATION } from './constants';
 import { filterOutCreditCardPaymentsPartial } from './chartUtils';
 import type { TransactionFilters, UpdateTransactionPayload } from '@/types';
+
+const TRANSACTION_LIMITS = { DASHBOARD: 1000 } as const;
+const PAGINATION = { DEFAULT_OFFSET: 0 } as const;
 
 const configuration = new Configuration({
     basePath: PlaidEnvironments[process.env.PLAID_ENV as keyof typeof PlaidEnvironments || 'sandbox'],
@@ -277,7 +279,8 @@ export class PlaidService {
     }
 
     /**
-     * Fetches all accounts from database
+     * Fetches all accounts from database.
+     * Excludes accessToken - it must never leave the server.
      */
     static async getAccounts() {
         try {
@@ -285,11 +288,38 @@ export class PlaidService {
                 orderBy: {
                     name: 'asc',
                 },
+                select: {
+                    id: true,
+                    plaidAccountId: true,
+                    name: true,
+                    mask: true,
+                    type: true,
+                    subtype: true,
+                    institutionId: true,
+                    color: true,
+                    createdAt: true,
+                    updatedAt: true,
+                },
             });
 
             return accounts;
         } catch (error) {
             console.error('Error getting accounts:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Updates the display color for an account
+     */
+    static async updateAccountColor(accountId: string, color: string) {
+        try {
+            return await prisma.plaidAccount.update({
+                where: { id: accountId },
+                data: { color },
+            });
+        } catch (error) {
+            console.error('Error updating account color:', error);
             throw error;
         }
     }
@@ -321,59 +351,6 @@ export class PlaidService {
             };
         } catch (error) {
             console.error('Error getting transactions:', error);
-            throw error;
-        }
-    }
-
-    /**
-     * Gets transaction statistics with optional filtering
-     * Excludes credit card payments from spending calculations
-     */
-    static async getTransactionStats(filters: TransactionFilters = {}) {
-        try {
-            const where = this.buildWhereClause(filters);
-
-            // Get all transactions to filter out credit card payments
-            const allTransactionsRaw = await prisma.plaidTransaction.findMany({
-                where,
-                select: {
-                    id: true,
-                    amount: true,
-                    name: true,
-                    merchantName: true,
-                    category: true,
-                },
-            });
-            const allTransactions = allTransactionsRaw.map((t) => ({
-                ...t,
-                amount: Number(t.amount),
-            }));
-            // Filter out credit card payments (partial)
-            const filteredTransactions = filterOutCreditCardPaymentsPartial(allTransactions);
-            console.log(filteredTransactions);
-            // Calculate statistics on filtered transactions
-            const totalCount = filteredTransactions.length;
-
-            const totalSpending = filteredTransactions
-                .filter(t => t.amount > 0) // Only count expenses (positive amounts)
-                .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
-            const averageAmount = totalCount > 0 ? totalSpending / totalCount : 0;
-
-            // Get largest expense transaction
-            const largestTransaction = filteredTransactions
-                .filter(t => t.amount > 0) // Only expenses
-                .sort((a, b) => Math.abs(Number(b.amount)) - Math.abs(Number(a.amount)))[0];
-
-            const largestAmount = largestTransaction ? Math.abs(Number(largestTransaction.amount)) : 0;
-
-            return {
-                totalCount,
-                totalSpending,
-                averageAmount,
-                largestAmount,
-            };
-        } catch (error) {
-            console.error('Error getting transaction stats:', error);
             throw error;
         }
     }

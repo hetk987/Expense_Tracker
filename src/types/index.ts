@@ -8,6 +8,7 @@ export interface PlaidAccount {
     type: string;
     subtype?: string;
     institutionId: string;
+    color?: string | null;
     createdAt: string;
     updatedAt: string;
     transactions?: PlaidTransaction[];

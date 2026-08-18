@@ -17,10 +17,10 @@ export default function AuthWrapper({ children, fallback }: AuthWrapperProps) {
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-                Welcome to Expense Tracker
+                Het's Expenses
               </h1>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                Please sign in to access your expense tracking dashboard.
+                Sign in to continue.
               </p>
             </div>
           </div>

@@ -1,7 +1,8 @@
 import { prisma } from './prismaClient';
+import { OWNER_ID } from './owner';
 import { Budget, BudgetProgress, BudgetAlert, BudgetSummary, CreateBudgetRequest, PlaidTransaction } from '@/types';
 import { filterOutCreditCardPaymentsPartial } from './chartUtils';
-import { addDays, addWeeks, addMonths, addYears, isAfter, isBefore, differenceInDays, differenceInWeeks, differenceInMonths, differenceInYears } from 'date-fns';
+import { addWeeks, addMonths, addYears, differenceInDays, differenceInWeeks, differenceInMonths, differenceInYears } from 'date-fns';
 import { EmailService } from './emailService';
 
 export class BudgetService {
@@ -11,7 +12,7 @@ export class BudgetService {
     static async createBudget(userId: string, budgetData: CreateBudgetRequest): Promise<Budget> {
         const budget = await prisma.budget.create({
             data: {
-                userId,
+                userId: OWNER_ID,
                 name: budgetData.name,
                 budgetType: budgetData.budgetType,
                 targetValue: budgetData.targetValue,
@@ -33,10 +34,10 @@ export class BudgetService {
     }
 
     /**
-     * Gets all budgets for a user
+     * Gets all budgets
      */
     static async getBudgets(userId: string, filters?: { budgetType?: string; isActive?: boolean }): Promise<Budget[]> {
-        const where: any = { userId };
+        const where: any = { userId: OWNER_ID };
 
         if (filters?.budgetType) {
             where.budgetType = filters.budgetType;
@@ -66,7 +67,7 @@ export class BudgetService {
      */
     static async getBudgetById(budgetId: string, userId: string): Promise<Budget | null> {
         const budget = await prisma.budget.findFirst({
-            where: { id: budgetId, userId },
+            where: { id: budgetId, userId: OWNER_ID },
             include: {
                 account: true,
                 alerts: {
@@ -82,9 +83,9 @@ export class BudgetService {
      * Updates a budget
      */
     static async updateBudget(budgetId: string, userId: string, updates: Partial<CreateBudgetRequest>): Promise<Budget | null> {
-        // First verify the budget exists and belongs to the user
+        // First verify the budget exists
         const existingBudget = await prisma.budget.findFirst({
-            where: { id: budgetId, userId },
+            where: { id: budgetId, userId: OWNER_ID },
         });
 
         if (!existingBudget) {
@@ -135,9 +136,8 @@ export class BudgetService {
      * Deletes a budget
      */
     static async deleteBudget(budgetId: string, userId: string): Promise<boolean> {
-        console.log('Deleting budget:', budgetId, userId);
         const result = await prisma.budget.delete({
-            where: { id: budgetId, userId },
+            where: { id: budgetId, userId: OWNER_ID },
         });
 
         return result !== null;
@@ -173,7 +173,7 @@ export class BudgetService {
     }
 
     /**
-     * Gets budget progress for all user budgets
+     * Gets budget progress for all budgets
      */
     static async getAllBudgetProgress(userId: string): Promise<BudgetProgress[]> {
         const budgets = await this.getBudgets(userId, { isActive: true });
@@ -278,12 +278,12 @@ export class BudgetService {
     }
 
     /**
-     * Gets unread budget alerts for a user
+     * Gets unread budget alerts
      */
     static async getUnreadAlerts(userId: string): Promise<BudgetAlert[]> {
         const alerts = await prisma.budgetAlert.findMany({
             where: {
-                budget: { userId },
+                budget: { userId: OWNER_ID },
                 isRead: false,
             },
             include: {
@@ -302,7 +302,7 @@ export class BudgetService {
         const result = await prisma.budgetAlert.updateMany({
             where: {
                 id: alertId,
-                budget: { userId },
+                budget: { userId: OWNER_ID },
             },
             data: { isRead: true },
         });
@@ -334,7 +334,7 @@ export class BudgetService {
             const alert = await prisma.budgetAlert.findFirst({
                 where: {
                     id: alertId,
-                    budget: { userId },
+                    budget: { userId: OWNER_ID },
                 },
                 include: {
                     budget: true,
@@ -399,96 +399,6 @@ export class BudgetService {
     }
 
     /**
-     * Check and send alerts for all users (for scheduled jobs)
-     */
-    static async checkAndSendAlertsForAllUsers(): Promise<{ success: number; failed: number }> {
-        let success = 0;
-        let failed = 0;
-
-        try {
-            // Get all unique user IDs from budgets
-            const userBudgets = await prisma.budget.findMany({
-                where: { isActive: true },
-                select: { userId: true },
-                distinct: ['userId'],
-            });
-
-            for (const { userId } of userBudgets) {
-                try {
-                    // For now, we'll use placeholder email and name
-                    // In a real app, you'd get this from a User table
-                    const userEmail = `user-${userId}@example.com`;
-                    const userName = `User ${userId}`;
-
-                    await this.checkBudgetAlerts(userId, userEmail, userName);
-                    success++;
-                } catch (error) {
-                    console.error(`Failed to check alerts for user ${userId}:`, error);
-                    failed++;
-                }
-            }
-        } catch (error) {
-            console.error('Error in checkAndSendAlertsForAllUsers:', error);
-        }
-
-        return { success, failed };
-    }
-
-    /**
-     * Mark multiple alerts as read
-     */
-    static async markMultipleAlertsAsRead(alertIds: string[], userId: string): Promise<number> {
-        try {
-            const result = await prisma.budgetAlert.updateMany({
-                where: {
-                    id: { in: alertIds },
-                    budget: { userId },
-                },
-                data: { isRead: true },
-            });
-
-            return result.count;
-        } catch (error) {
-            console.error('Error marking multiple alerts as read:', error);
-            return 0;
-        }
-    }
-
-    /**
-     * Gets merchant suggestions for budget creation
-     */
-    static async getMerchantSuggestions(userId: string, limit: number = 10): Promise<{ merchantName: string; totalSpent: number; transactionCount: number }[]> {
-        // Get accounts for the user (assuming userId maps to account ownership)
-        const accounts = await prisma.plaidAccount.findMany({
-            // Note: You'll need to add userId to PlaidAccount model or implement user-account relationship
-            select: { id: true },
-        });
-
-        const accountIds = accounts.map(a => a.id);
-
-        const merchants = await prisma.plaidTransaction.groupBy({
-            by: ['merchantName'],
-            where: {
-                accountId: { in: accountIds },
-                merchantName: { not: null },
-                amount: { lt: 0 }, // Only expenses
-            },
-            _sum: { amount: true },
-            _count: { id: true },
-            orderBy: { _sum: { amount: 'asc' } }, // Most negative (highest spending)
-            take: limit,
-        });
-
-        return merchants
-            .filter(m => m.merchantName)
-            .map(m => ({
-                merchantName: m.merchantName!,
-                totalSpent: Math.abs(Number(m._sum.amount || 0)),
-                transactionCount: m._count.id,
-            }));
-    }
-
-    /**
      * Helper: Calculate spent amount for a budget
      */
     private static async calculateSpentAmount(budget: Budget, startDate: Date, endDate: Date): Promise<PlaidTransaction[]> {
@@ -525,7 +435,6 @@ export class BudgetService {
         // Filter out credit card payments
         const filteredTransactions = filterOutCreditCardPaymentsPartial(transactionsWithNumbers);
 
-        // return filteredTransactions.reduce((sum, t) => sum + Math.abs(t.amount), 0);
         return filteredTransactions as PlaidTransaction[];
     }
 
@@ -553,21 +462,18 @@ export class BudgetService {
         switch (budget.period) {
             case 'WEEKLY':
                 // Find which week we're in since original start
-                // Calculate how many complete weeks have passed
                 const weeksSinceStart = differenceInWeeks(now, originalStartDate);
                 startDate = addWeeks(originalStartDate, weeksSinceStart);
                 endDate = addWeeks(startDate, 1);
                 break;
             case 'MONTHLY':
                 // Find which month we're in since original start
-                // Calculate how many complete months have passed
                 const monthsSinceStart = differenceInMonths(now, originalStartDate);
                 startDate = addMonths(originalStartDate, monthsSinceStart);
                 endDate = addMonths(startDate, 1);
                 break;
             case 'YEARLY':
                 // Find which year we're in since original start
-                // Calculate how many complete years have passed
                 const yearsSinceStart = differenceInYears(now, originalStartDate);
                 startDate = addYears(originalStartDate, yearsSinceStart);
                 endDate = addYears(startDate, 1);
@@ -610,6 +516,7 @@ export class BudgetService {
                 type: budget.account.type,
                 subtype: budget.account.subtype,
                 institutionId: budget.account.institutionId,
+                color: budget.account.color,
                 createdAt: budget.account.createdAt.toISOString(),
                 updatedAt: budget.account.updatedAt.toISOString(),
             } : undefined,

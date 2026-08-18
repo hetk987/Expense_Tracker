@@ -24,11 +24,13 @@ ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale);
 interface CategoryPieChartProps {
   data: CategoryData[];
   title?: string;
+  colors?: string[];
 }
 
 export default function CategoryPieChart({
   data,
   title = "Spending by Category",
+  colors,
 }: CategoryPieChartProps) {
   const isDark = useTheme();
   const chartRef = useRef<ChartJS<"pie"> | null>(null);
@@ -110,7 +112,10 @@ export default function CategoryPieChart({
     datasets: [
       {
         data: validData.map((item) => Math.abs(item.amount)),
-        backgroundColor: CHART_COLORS.primary.slice(0, validData.length),
+        backgroundColor: (colors && colors.length > 0
+          ? colors
+          : CHART_COLORS.primary
+        ).slice(0, validData.length),
         borderWidth: 3,
         borderColor: isDark ? "#1F2937" : "#FFFFFF",
         hoverBorderWidth: 4,

@@ -61,7 +61,9 @@ import {
     processCategoryData,
     processTimeSeriesData,
     calculateCreditCardMetrics,
+    processAccountData,
 } from "@/lib/chartUtils";
+import { getAccountColor } from "@/lib/accountColors";
 import { Input } from "@/components/ui/input";
 import {
     Select,
@@ -303,6 +305,7 @@ export default function TransactionsPage() {
             const processedData = {
                 creditCardMetrics: calculateCreditCardMetrics(allTransactions),
                 categoryData: processCategoryData(allTransactions),
+                accountData: processAccountData(allTransactions, accounts),
                 timeSeriesData: processTimeSeriesData(
                     allTransactions,
                     filters.startDate || getCurrentYearRange().startDate,
@@ -330,10 +333,11 @@ export default function TransactionsPage() {
                     transactionCount: 0,
                 },
                 categoryData: [],
+                accountData: [],
                 timeSeriesData: [],
             };
         }
-    }, [allTransactions, filters.startDate, filters.endDate]);
+    }, [allTransactions, accounts, filters.startDate, filters.endDate]);
 
     // Memoized category options
     const categoryOptions = useMemo(() => {
@@ -944,6 +948,15 @@ export default function TransactionsPage() {
                                                             )
                                                         }
                                                     >
+                                                        <span
+                                                            className="inline-block w-2 h-2 rounded-full mr-1.5"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    getAccountColor(
+                                                                        account,
+                                                                    ),
+                                                            }}
+                                                        />
                                                         {account.name}
                                                         {account.mask
                                                             ? ` ••••${account.mask}`
@@ -1034,6 +1047,15 @@ export default function TransactionsPage() {
                                                         variant="secondary"
                                                         className="text-xs bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
                                                     >
+                                                        <span
+                                                            className="inline-block w-2 h-2 rounded-full mr-1.5"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    getAccountColor(
+                                                                        account,
+                                                                    ),
+                                                            }}
+                                                        />
                                                         Card: {account.name}
                                                         {account.mask
                                                             ? ` ••••${account.mask}`
@@ -1163,6 +1185,11 @@ export default function TransactionsPage() {
                                                         className="group relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 hover:shadow-apple-lg transition-all duration-200 hover:border-primary-200 animate-slide-up cursor-pointer"
                                                         style={{
                                                             animationDelay: `${index * 0.05}s`,
+                                                            borderLeftColor:
+                                                                getAccountColor(
+                                                                    transaction.account,
+                                                                ),
+                                                            borderLeftWidth: 4,
                                                         }}
                                                         onClick={() =>
                                                             handleOpenEditModal(
@@ -1332,20 +1359,6 @@ export default function TransactionsPage() {
 
                         {/* Analytics Tab */}
                         <TabsContent value="analytics" className="space-y-6">
-                            {/* Debug Info - Remove in production */}
-                            {process.env.NODE_ENV === "development" && (
-                                <Card className="p-4 border-0 bg-yellow-50 dark:bg-yellow-900/20">
-                                    <div className="text-sm text-yellow-800 dark:text-yellow-200">
-                                        <strong>Debug Info:</strong> All
-                                        Transactions: {allTransactions.length},
-                                        Paginated Transactions:{" "}
-                                        {transactions.length}, Categories:{" "}
-                                        {chartData.categoryData.length}, Time
-                                        Series:{" "}
-                                        {chartData.timeSeriesData.length}
-                                    </div>
-                                </Card>
-                            )}
                             <ChartErrorBoundary
                                 fallback={
                                     <Card className="p-6 border-0 shadow-apple-lg">
@@ -1481,6 +1494,52 @@ export default function TransactionsPage() {
                                         </div>
                                     </Card>
                                 </div>
+
+                                <Card className="p-6 border-0 shadow-apple-lg mt-6">
+                                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                                        Spending by Card
+                                    </h3>
+                                    <div className="h-64">
+                                        {chartLoading ? (
+                                            <ChartLoadingSpinner />
+                                        ) : chartData.accountData.length > 0 ? (
+                                            <ChartErrorBoundary
+                                                fallback={<ChartErrorFallback />}
+                                            >
+                                                <CategoryPieChart
+                                                    data={chartData.accountData.map(
+                                                        (item) => ({
+                                                            category:
+                                                                item.accountName,
+                                                            amount: item.amount,
+                                                            count: item.count,
+                                                            percentage:
+                                                                item.percentage,
+                                                        }),
+                                                    )}
+                                                    title=""
+                                                    colors={chartData.accountData.map(
+                                                        (item) =>
+                                                            getAccountColor(
+                                                                accounts.find(
+                                                                    (a) =>
+                                                                        a.id ===
+                                                                        item.accountId,
+                                                                ),
+                                                            ),
+                                                    )}
+                                                />
+                                            </ChartErrorBoundary>
+                                        ) : (
+                                            <ChartEmptyOrError
+                                                type="empty"
+                                                message="No card data available"
+                                                subMessage="Sync transactions to see spending by card"
+                                                icon={CreditCard}
+                                            />
+                                        )}
+                                    </div>
+                                </Card>
                             </ChartErrorBoundary>
                         </TabsContent>
                     </Tabs>

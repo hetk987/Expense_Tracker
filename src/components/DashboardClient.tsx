@@ -157,8 +157,8 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       <PageHeader
-        title="Financial Dashboard"
-        description="Track your spending, monitor trends, and stay on top of your finances"
+        title="Dashboard"
+        description="Spending, trends, and where the money's going"
         actions={
           <>
             <Button
@@ -174,9 +174,9 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               {syncing ? "Syncing..." : "Sync"}
             </Button>
             <Button size="sm" asChild className="flex items-center">
-              <Link href="/link-account" className="flex items-center gap-2">
+              <Link href="/accounts" className="flex items-center gap-2">
                 <Plus className="h-5 w-5" />
-                Add Account
+                Add Card
               </Link>
             </Button>
           </>
@@ -428,11 +428,11 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               {accounts.length === 0 ? (
                 <EmptyState
                   icon={CreditCard}
-                  title="No credit cards linked"
-                  description="Link your first credit card to start tracking expenses and get insights into your spending patterns."
+                  title="No cards linked"
+                  description="Link a card to start tracking expenses."
                   action={{
-                    label: "Link Your First Card",
-                    href: "/link-account",
+                    label: "Link a Card",
+                    href: "/accounts",
                   }}
                 />
               ) : (

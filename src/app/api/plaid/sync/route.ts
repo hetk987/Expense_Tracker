@@ -1,31 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PlaidService } from '@/lib/plaidService';
 import { BudgetService } from '@/lib/budgetService';
-import { getUserInfo } from '@/lib/clerkHelpers';
+import { OWNER_ID, OWNER_EMAIL, OWNER_NAME } from '@/lib/owner';
 
 export async function POST(request: NextRequest) {
     try {
         await PlaidService.syncTransactions();
-        
+
         // Automatically check for budget alerts after transaction sync
-        // This ensures alerts are triggered when new transactions affect budgets
         try {
-            // Get authenticated user info from Clerk
-            const userInfo = await getUserInfo();
-            
-            if (userInfo) {
-                await BudgetService.checkBudgetAlerts(userInfo.userId, userInfo.email, userInfo.name);
-            } else {
-                return NextResponse.json(
-                    { error: 'Unauthorized - Please sign in' },
-                    { status: 401 }
-                );
-            }
+            await BudgetService.checkBudgetAlerts(OWNER_ID, OWNER_EMAIL, OWNER_NAME);
         } catch (alertError) {
             // Log but don't fail the sync if alert check fails
             console.error('Error checking alerts after transaction sync:', alertError);
         }
-        
+
         return NextResponse.json({ message: 'Transaction sync completed' });
     } catch (error) {
         console.error('Error syncing transactions:', error);

@@ -6,11 +6,9 @@ export default function SignInPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            Welcome Back
+            Het's Expenses
           </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            Sign in to access your expense tracker
-          </p>
+          <p className="text-gray-600 dark:text-gray-400">Sign in to continue</p>
         </div>
         <SignIn
           appearance={{

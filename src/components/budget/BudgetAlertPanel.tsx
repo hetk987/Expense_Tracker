@@ -124,25 +124,6 @@ export default function BudgetAlertPanel({
     }
   };
 
-  // const sendTestEmail = async () => {
-  //   if (!userEmail) {
-  //     alert("Unable to get your email address. Please ensure you're signed in.");
-  //     return;
-  //   }
-
-  //   try {
-  //     setEmailTesting(true);
-  //     const result = await budgetApi.sendTestEmail(userEmail, userName);
-  //     alert(`${result.message}\n\nCheck your inbox at ${userEmail}`);
-  //   } catch (error: any) {
-  //     console.error("Error sending test email:", error);
-  //     const errorMsg = error?.response?.data?.error || "Failed to send test email";
-  //     alert(`Error: ${errorMsg}\n\nMake sure RESEND_API_KEY is configured in your environment variables.`);
-  //   } finally {
-  //     setEmailTesting(false);
-  //   }
-  // };
-
   const resendAlertEmailHandler = async (alertId: string) => {
     try {
       setResendingAlertId(alertId);
@@ -285,18 +266,6 @@ export default function BudgetAlertPanel({
             )}
             Check & Send Alerts
           </button>
-          {/* <button
-            onClick={sendTestEmail}
-            disabled={emailTesting || !userEmail}
-            className="flex items-center gap-2 px-3 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-          >
-            {emailTesting ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
-            ) : (
-              <Mail className="w-4 h-4" />
-            )}
-            Send Test Email
-          </button> */}
           <button
             onClick={sendWeeklySummaryHandler}
             disabled={emailTesting || !userEmail}

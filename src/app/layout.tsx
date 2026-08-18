@@ -8,8 +8,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Expense Tracker",
-  description: "Track your expenses with automatic bank integration",
+  title: "Het's Expenses",
+  description: "Personal expense tracker with automatic bank sync",
 };
 
 export default function RootLayout({

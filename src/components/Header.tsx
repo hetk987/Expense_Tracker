@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   CreditCard,
   BarChart3,
-  Plus,
   Sun,
   Moon,
   Settings,
@@ -14,13 +13,7 @@ import {
   GitCompare,
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
-import {
-  SignInButton,
-  SignUpButton,
-  SignedIn,
-  SignedOut,
-  UserButton,
-} from "@clerk/nextjs";
+import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 
 export default function Header() {
   const pathname = usePathname();
@@ -31,8 +24,7 @@ export default function Header() {
     { name: "Transactions", href: "/transactions", icon: CreditCard },
     { name: "Compare", href: "/compare", icon: GitCompare },
     { name: "Budgets", href: "/budgets", icon: Target },
-    { name: "Link Card", href: "/link-account", icon: Plus },
-    { name: "Accounts", href: "/accounts", icon: Settings },
+    { name: "Cards", href: "/accounts", icon: Settings },
   ];
 
   return (
@@ -46,7 +38,7 @@ export default function Header() {
                 <CreditCard className="h-5 w-5 text-white" />
               </div>
               <span className="text-xl font-bold text-gray-900 dark:text-white">
-                Credit Tracker
+                Het's Expenses
               </span>
             </Link>
           </div>
@@ -94,16 +86,11 @@ export default function Header() {
 
             {/* Authentication */}
             <SignedOut>
-              <div className="flex items-center gap-2">
-                <SignInButton mode="modal">
-                  <Button variant="ghost" size="sm">
-                    Sign In
-                  </Button>
-                </SignInButton>
-                <SignUpButton mode="modal">
-                  <Button size="sm">Sign Up</Button>
-                </SignUpButton>
-              </div>
+              <SignInButton mode="modal">
+                <Button variant="ghost" size="sm">
+                  Sign In
+                </Button>
+              </SignInButton>
             </SignedOut>
             <SignedIn>
               <UserButton />
