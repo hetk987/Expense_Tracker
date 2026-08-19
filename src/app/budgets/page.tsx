@@ -6,9 +6,9 @@ import PageHeader from "@/components/ui/page-header";
 
 export default function BudgetsPage() {
   return (
-    <div className="min-h-screen bg-surface-sunken">
+    <div className="">
       <AuthWrapper>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
           <PageHeader
             title="Budgets"
             description="Track spending against your goals"

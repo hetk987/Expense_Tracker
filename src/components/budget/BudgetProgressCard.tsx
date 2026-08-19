@@ -174,7 +174,7 @@ export default function BudgetProgressCard({
         </div>
         <div className="w-full bg-border rounded-full h-3">
           <div
-            className={`h-3 rounded-full transition-all duration-300 ${getProgressBarColor()}`}
+            className={`h-3 rounded-full transition-colors ${getProgressBarColor()}`}
             style={{ width: `${Math.min(percentage, 100)}%` }}
           />
         </div>
@@ -290,7 +290,7 @@ export default function BudgetProgressCard({
                   <div className="space-y-1 min-w-0">
                     <div className="w-full bg-border rounded-full h-2 overflow-hidden">
                       <div
-                        className="h-2 rounded-full bg-ink-subtle transition-all duration-300 min-w-0"
+                        className="h-2 rounded-full bg-ink-subtle transition-colors min-w-0"
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>

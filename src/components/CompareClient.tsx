@@ -290,12 +290,12 @@ export default function CompareClient() {
 
   if (initialLoading) {
     return (
-      <div className="min-h-screen bg-surface-sunken transition-colors duration-200">
+      <div className="transition-colors duration-200">
         <PageHeader
           title="Compare"
           description="Side-by-side transaction analytics"
         />
-        <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
           <DashboardSkeleton />
         </div>
       </div>
@@ -342,15 +342,15 @@ export default function CompareClient() {
         : undefined; // N/A when no left data or both empty
 
   return (
-    <div className="min-h-screen bg-surface-sunken transition-colors duration-200">
+    <div className="transition-colors duration-200">
       <PageHeader
         title="Compare"
         description="Side-by-side transaction analytics by date range, card, merchant, or category"
       />
 
-      <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
         {/* Compare by */}
-        <Card className="border-0 shadow-apple-lg mb-6 bg-surface">
+        <Card className="mb-6 bg-surface">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold text-ink">
               Compare by
@@ -378,7 +378,7 @@ export default function CompareClient() {
 
         {/* Two filter panels */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <Card className="border-0 shadow-apple-lg bg-surface">
+          <Card className="bg-surface">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold text-ink">
                 Side A
@@ -492,7 +492,7 @@ export default function CompareClient() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-apple-lg bg-surface">
+          <Card className="bg-surface">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold text-ink">
                 Side B
@@ -611,7 +611,7 @@ export default function CompareClient() {
         </div>
 
         {/* Shared filters */}
-        <Card className="border-0 shadow-apple-lg mb-6 bg-surface">
+        <Card className="mb-6 bg-surface">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold text-ink">
               Shared filters
@@ -733,14 +733,14 @@ export default function CompareClient() {
 
         {/* Comparison summary row */}
         {(leftData || rightData) && (
-          <Card className="shadow-apple-lg mb-8 overflow-hidden bg-surface border border-border/80">
+          <Card className="shadow-lift mb-8 overflow-hidden bg-surface border border-border/80">
             <CardContent className="py-6 px-6">
               <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-10 text-center">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">
                     Side A total
                   </p>
-                  <p className="text-2xl sm:text-3xl font-bold text-ink mt-1">
+                  <p className="text-2xl sm:font-display text-3xl text-ink mt-1">
                     {leftData ? formatCurrency(leftTotal) : "No data"}
                   </p>
                   {leftMetrics && (
@@ -754,7 +754,7 @@ export default function CompareClient() {
                   <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">
                     Side B total
                   </p>
-                  <p className="text-2xl sm:text-3xl font-bold text-ink mt-1">
+                  <p className="text-2xl sm:font-display text-3xl text-ink mt-1">
                     {rightData ? formatCurrency(rightTotal) : "No data"}
                   </p>
                   {rightMetrics && (
@@ -767,7 +767,7 @@ export default function CompareClient() {
                   <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">
                     Difference
                   </p>
-                  <p className="text-xl font-bold text-ink mt-1">
+                  <p className="font-display text-xl text-ink mt-1">
                     {diff >= 0 ? "+" : ""}
                     {formatCurrency(diff)}
                   </p>
@@ -789,7 +789,7 @@ export default function CompareClient() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Side A column */}
             <div className="space-y-6">
-              <h2 className="text-lg font-semibold text-ink">Side A</h2>
+              <h2 className="font-display text-lg text-ink">Side A</h2>
               {!leftData ? (
                 <p className="text-sm text-ink-subtle">
                   No data for this side.
@@ -797,7 +797,7 @@ export default function CompareClient() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-4">
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Total spending
@@ -807,7 +807,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-positive-ink">
                           Avg transaction
@@ -817,7 +817,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Largest
@@ -827,7 +827,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Transactions
@@ -838,7 +838,7 @@ export default function CompareClient() {
                       </CardContent>
                     </Card>
                   </div>
-                  <Card className="border-0 shadow-apple-lg bg-surface">
+                  <Card className="bg-surface">
                     <CardHeader className="pb-3">
                       <div className="flex justify-between items-center">
                         <CardTitle className="text-base font-semibold text-ink">
@@ -874,7 +874,7 @@ export default function CompareClient() {
                       </div>
                     </CardContent>
                   </Card>
-                  <Card className="border-0 shadow-apple-lg bg-surface">
+                  <Card className="bg-surface">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-base font-semibold text-ink">
                         Spending over time
@@ -892,7 +892,7 @@ export default function CompareClient() {
 
             {/* Side B column */}
             <div className="space-y-6">
-              <h2 className="text-lg font-semibold text-ink">Side B</h2>
+              <h2 className="font-display text-lg text-ink">Side B</h2>
               {!rightData ? (
                 <p className="text-sm text-ink-subtle">
                   No data for this side.
@@ -900,7 +900,7 @@ export default function CompareClient() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-4">
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Total spending
@@ -910,7 +910,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-positive-ink">
                           Avg transaction
@@ -922,7 +922,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Largest
@@ -934,7 +934,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="border-0">
+                    <Card className="">
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Transactions
@@ -945,7 +945,7 @@ export default function CompareClient() {
                       </CardContent>
                     </Card>
                   </div>
-                  <Card className="border-0 shadow-apple-lg bg-surface">
+                  <Card className="bg-surface">
                     <CardHeader className="pb-3">
                       <div className="flex justify-between items-center">
                         <CardTitle className="text-base font-semibold text-ink">
@@ -981,7 +981,7 @@ export default function CompareClient() {
                       </div>
                     </CardContent>
                   </Card>
-                  <Card className="border-0 shadow-apple-lg bg-surface">
+                  <Card className="bg-surface">
                     <CardHeader className="pb-3">
                       <CardTitle className="text-base font-semibold text-ink">
                         Spending over time

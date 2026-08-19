@@ -9,6 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
+import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import CategoryPieChart from "@/components/charts/CategoryPieChart";
@@ -146,14 +148,14 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
         <DashboardSkeleton />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-surface-sunken">
+    <div className="">
       <PageHeader
         title="Dashboard"
         description="Spending, trends, and where the money's going"
@@ -181,11 +183,11 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         }
       />
 
-      <div className="container mx-auto px-6 py-8">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
         {allCategories.length > 1 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold text-ink">
+              <h2 className="font-display text-xl text-ink">
                 Filter by Category
               </h2>
               <div className="flex items-center gap-3">
@@ -243,96 +245,40 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-primary-ink">
-                  Total Spending
-                </CardTitle>
-                <div className="w-10 h-10 bg-primary-ink/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <DollarSign className="h-5 w-5 text-primary-ink" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-primary-ink">
-                {formatCurrency(totalSpending)}
-              </div>
-              <p className="text-sm text-primary-ink mt-1">
-                Across {filteredTransactions.length} transactions
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-positive-ink">
-                  Average Transaction
-                </CardTitle>
-                <div className="w-10 h-10 bg-positive/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <TrendingUp className="h-5 w-5 text-positive-ink" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-positive-ink">
-                {formatCurrency(averageTransaction)}
-              </div>
-              <p className="text-sm text-positive-ink mt-1">Per transaction</p>
-            </CardContent>
-          </Card>
-
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-primary-ink">
-                  Largest Transaction
-                </CardTitle>
-                <div className="w-10 h-10 bg-primary-ink/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Activity className="h-5 w-5 text-primary-ink" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-primary-ink">
-                {formatCurrency(largestTransaction)}
-              </div>
-              <p className="text-sm text-primary-ink mt-1">
-                Highest single charge
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-primary-ink">
-                  Linked Cards
-                </CardTitle>
-                <div className="w-10 h-10 bg-primary-ink/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <CreditCard className="h-5 w-5 text-primary-ink" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-primary-ink">
-                {accounts.length}
-              </div>
-              <p className="text-sm text-primary-ink mt-1">
-                Connected accounts
-              </p>
-            </CardContent>
-          </Card>
+        <div className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <StatCard
+            label="Total spending"
+            value={formatCurrency(totalSpending)}
+            caption={`Across ${filteredTransactions.length} transactions`}
+            icon={DollarSign}
+            tone="negative"
+          />
+          <StatCard
+            label="Average"
+            value={formatCurrency(averageTransaction)}
+            caption="Per transaction"
+            icon={TrendingUp}
+          />
+          <StatCard
+            label="Largest"
+            value={formatCurrency(largestTransaction)}
+            caption="Highest single charge"
+            icon={Activity}
+          />
+          <StatCard
+            label="Linked cards"
+            value={accounts.length}
+            caption="Connected accounts"
+            icon={CreditCard}
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          <Card className="border-0 shadow-apple-lg">
+          <Card className="">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-xl font-semibold text-ink">
+                  <CardTitle className="font-display text-xl text-ink">
                     Spending by Category
                   </CardTitle>
                   <CardDescription className="text-ink-muted">
@@ -370,9 +316,9 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-apple-lg">
+          <Card className="">
             <CardHeader>
-              <CardTitle className="text-xl font-semibold text-ink">
+              <CardTitle className="font-display text-xl text-ink">
                 Spending Over Time
               </CardTitle>
               <CardDescription className="text-ink-muted">
@@ -395,7 +341,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="border-0 shadow-apple-lg">
+          <Card className="">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -460,7 +406,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-apple-lg">
+          <Card className="">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-ink">
                 <Calendar className="h-5 w-5" />

@@ -3,6 +3,7 @@ import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkAppearance } from "@/lib/clerkAppearance";
 
 // Fraunces carries the editorial voice; its SOFT/WONK axes are dialled in
 // via the .font-display rule in globals.css.
@@ -30,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider appearance={clerkAppearance}>
       <html lang="en">
         <body className={`${inter.variable} ${fraunces.variable} font-sans`}>
           <div className="min-h-screen">

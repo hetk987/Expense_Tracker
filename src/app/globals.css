@@ -58,6 +58,9 @@
     @apply bg-canvas text-ink antialiased;
     font-size: 0.9375rem; /* 15px — tighter than default, reads designed */
     line-height: 1.6;
+    /* Global tabular figures. Almost every number here is data in a column,
+       so lining them up matters more than proportional spacing in prose. */
+    font-variant-numeric: tabular-nums;
   }
 
   /* Fraunces carries the editorial voice. Soft/wonk are dialled in per size:
@@ -71,7 +74,7 @@
     @apply bg-primary/20 text-ink;
   }
 
-  /* Money must never jitter between pages. */
+  /* Large money figures want slightly tighter tracking than body copy. */
   .tabular {
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;

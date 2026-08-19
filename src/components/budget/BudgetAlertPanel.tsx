@@ -215,7 +215,7 @@ export default function BudgetAlertPanel({
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Bell className="w-5 h-5 text-ink-muted" />
-          <h3 className="text-lg font-semibold text-ink">Budget Alerts</h3>
+          <h3 className="font-display text-lg text-ink">Budget Alerts</h3>
           {alerts.filter((a) => !a.isRead).length > 0 && (
             <span className="bg-negative text-surface text-xs px-2 py-1 rounded-full">
               {alerts.filter((a) => !a.isRead).length}

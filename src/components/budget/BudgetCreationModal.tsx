@@ -222,7 +222,7 @@ export default function BudgetCreationModal({
       <div className="bg-surface rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="text-xl font-semibold text-ink">
+          <h2 className="font-display text-xl text-ink">
             {isEditing ? "Edit Budget" : "Create New Budget"}
           </h2>
           <button
@@ -244,7 +244,7 @@ export default function BudgetCreationModal({
               value={formData.name}
               onChange={(e) => handleInputChange("name", e.target.value)}
               placeholder="e.g., Monthly Groceries, Coffee Budget"
-              className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary ${
+              className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                 errors.name ? "border-negative" : "border-border-strong"
               }`}
             />
@@ -309,7 +309,7 @@ export default function BudgetCreationModal({
                 onChange={(e) =>
                   handleInputChange("targetValue", e.target.value)
                 }
-                className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.targetValue
                     ? "border-negative"
                     : "border-border-strong"
@@ -343,7 +343,7 @@ export default function BudgetCreationModal({
                   handleInputChange("merchantName", e.target.value)
                 }
                 placeholder="e.g., Starbucks, Amazon"
-                className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.merchantName
                     ? "border-negative"
                     : "border-border-strong"
@@ -370,7 +370,7 @@ export default function BudgetCreationModal({
               <select
                 value={formData.accountId || ""}
                 onChange={(e) => handleInputChange("accountId", e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.accountId ? "border-negative" : "border-border-strong"
                 }`}
               >
@@ -425,7 +425,7 @@ export default function BudgetCreationModal({
               <select
                 value={formData.period}
                 onChange={(e) => handleInputChange("period", e.target.value)}
-                className="w-full px-3 py-2 border border-border-strong rounded-lg bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                className="flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {PERIODS.map((period) => (
                   <option key={period.value} value={period.value}>
@@ -446,7 +446,7 @@ export default function BudgetCreationModal({
                 type="date"
                 value={formData.startDate}
                 onChange={(e) => handleInputChange("startDate", e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.startDate ? "border-negative" : "border-border-strong"
                 }`}
               />
@@ -468,7 +468,7 @@ export default function BudgetCreationModal({
                   handleInputChange("endDate", e.target.value || undefined)
                 }
                 disabled={formData.period !== "CUSTOM"}
-                className={`w-full px-3 py-2 border rounded-lg bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   formData.period !== "CUSTOM"
                     ? "bg-surface-sunken cursor-not-allowed"
                     : ""

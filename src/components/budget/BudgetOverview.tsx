@@ -75,7 +75,7 @@ export default function BudgetOverview({
         className={`${className} bg-surface rounded-xl p-6 border border-border `}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-ink">Budget Overview</h3>
+          <h3 className="font-display text-lg text-ink">Budget Overview</h3>
           <Link
             href="/budgets"
             className="text-primary-ink hover:text-primary-ink text-sm font-medium"
@@ -142,7 +142,7 @@ export default function BudgetOverview({
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-ink">Budget Overview</h3>
+        <h3 className="font-display text-lg text-ink">Budget Overview</h3>
         <Link
           href="/budgets"
           className="flex items-center gap-1 text-primary-ink hover:text-primary-ink text-sm font-medium"
@@ -155,7 +155,7 @@ export default function BudgetOverview({
       {/* Summary Stats */}
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="text-center">
-          <p className="text-2xl font-bold text-ink">
+          <p className="font-display text-2xl text-ink">
             {budgetSummary.activeBudgets}
           </p>
           <p className="text-xs text-ink-muted">Active</p>
@@ -167,7 +167,7 @@ export default function BudgetOverview({
           <p className="text-xs text-ink-muted">Over Budget</p>
         </div>
         <div className="text-center">
-          <p className="text-2xl font-bold text-ink">
+          <p className="font-display text-2xl text-ink">
             {Math.round(budgetSummary.averageAdherence)}%
           </p>
           <p className="text-xs text-ink-muted">Avg. Adherence</p>
@@ -200,7 +200,7 @@ export default function BudgetOverview({
             {/* Progress bar */}
             <div className="w-full bg-border rounded-full h-2 mb-2">
               <div
-                className={`h-2 rounded-full transition-all duration-300 ${getProgressBarColor(
+                className={`h-2 rounded-full transition-colors ${getProgressBarColor(
                   progress,
                 )}`}
                 style={{ width: `${Math.min(progress.percentage, 100)}%` }}

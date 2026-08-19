@@ -175,9 +175,7 @@ export class PlaidService {
   /**
    * Exchanges a public token (from Plaid Link) for an access token
    */
-  static async exchangePublicToken(
-    publicToken: string,
-  ): Promise<{
+  static async exchangePublicToken(publicToken: string): Promise<{
     access_token: string;
     accounts: any[];
     duplicateAccounts?: any[];

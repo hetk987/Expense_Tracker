@@ -154,7 +154,7 @@ export default function AccountsPage() {
 
   return (
     <AuthWrapper>
-      <div className="min-h-screen bg-surface-sunken">
+      <div className="">
         <PageHeader
           title="Cards"
           description="Your linked cards"
@@ -183,7 +183,7 @@ export default function AccountsPage() {
           }
         />
 
-        <div className="container mx-auto px-6 py-8 max-w-3xl">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
           {banner && (
             <div
               className={`mb-6 flex items-center justify-between gap-3 p-4 rounded-xl border ${
@@ -267,7 +267,7 @@ export default function AccountsPage() {
                           title="Change color"
                         />
                         {openSwatchFor === account.id && (
-                          <div className="absolute right-0 top-8 z-10 flex gap-1.5 p-2 bg-surface border border-border rounded-lg shadow-apple-lg">
+                          <div className="absolute right-0 top-8 z-10 flex gap-1.5 p-2 bg-surface border border-border rounded-lg shadow-lift">
                             {CARD_COLORS.map((swatch) => (
                               <button
                                 key={swatch.value}

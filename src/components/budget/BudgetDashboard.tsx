@@ -18,6 +18,11 @@ import {
   getCategories,
 } from "@/app/actions";
 import { formatCurrency } from "@/lib/utils";
+import { StatCard } from "@/components/ui/stat-card";
+import { Card } from "@/components/ui/card";
+import Skeleton from "@/components/ui/skeleton";
+import EmptyState from "@/components/ui/empty-state";
+import { Button } from "@/components/ui/button";
 import BudgetProgressCard from "./BudgetProgressCard";
 import BudgetCreationModal from "./BudgetCreationModal";
 import BudgetAlertPanel from "./BudgetAlertPanel";
@@ -182,19 +187,16 @@ export default function BudgetDashboard({
 
   if (loading) {
     return (
-      <div className={`${className} bg-surface rounded-xl p-6`}>
-        <div className="animate-pulse space-y-4">
-          <div className="h-6 bg-border rounded w-1/4"></div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="h-24 bg-border rounded"></div>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="h-64 bg-border rounded"></div>
-            ))}
-          </div>
+      <div className={`${className} space-y-6`}>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          {[...Array(4)].map((_, i) => (
+            <Skeleton key={i} className="h-[104px] rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {[...Array(4)].map((_, i) => (
+            <Skeleton key={i} className="h-64 rounded-2xl" />
+          ))}
         </div>
       </div>
     );
@@ -202,87 +204,49 @@ export default function BudgetDashboard({
 
   return (
     <div className={`${className} space-y-6`}>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Budget Dashboard</h1>
-          <p className="text-ink-muted mt-1">
-            Track and manage your spending budgets
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={refreshData}
-            disabled={refreshing}
-            className="p-2 text-ink-subtle hover:text-ink-muted rounded-lg hover:bg-surface-sunken transition-colors"
-            title="Refresh data"
-          >
-            <RefreshCw
-              className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`}
-            />
-          </button>
-
-          <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary-ink text-surface rounded-lg hover:bg-primary-ink transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Create Budget
-          </button>
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={refreshData}
+          disabled={refreshing}
+          title="Refresh data"
+          aria-label="Refresh data"
+        >
+          <RefreshCw
+            className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+          />
+        </Button>
+        <Button onClick={() => setIsCreateModalOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Create budget
+        </Button>
       </div>
 
-      {/* Summary Cards */}
       {budgetSummary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-ink-muted">Total Budgets</p>
-                <p className="text-2xl font-bold text-ink">
-                  {budgetSummary.totalBudgets}
-                </p>
-              </div>
-              <Target className="w-8 h-8 text-primary-ink" />
-            </div>
-          </div>
-
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-ink-muted">Active Budgets</p>
-                <p className="text-2xl font-bold text-positive-ink">
-                  {budgetSummary.activeBudgets}
-                </p>
-              </div>
-              <TrendingUp className="w-8 h-8 text-positive-ink" />
-            </div>
-          </div>
-
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-ink-muted">Over Budget</p>
-                <p className="text-2xl font-bold text-negative-ink">
-                  {budgetSummary.exceededBudgets}
-                </p>
-              </div>
-              <AlertTriangle className="w-8 h-8 text-negative-ink" />
-            </div>
-          </div>
-
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-ink-muted">Avg. Adherence</p>
-                <p className="text-2xl font-bold text-ink">
-                  {Math.round(budgetSummary.averageAdherence)}%
-                </p>
-              </div>
-              <PieChart className="w-8 h-8 text-primary-ink" />
-            </div>
-          </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <StatCard
+            label="Total budgets"
+            value={budgetSummary.totalBudgets}
+            icon={Target}
+          />
+          <StatCard
+            label="Active"
+            value={budgetSummary.activeBudgets}
+            icon={TrendingUp}
+            tone="positive"
+          />
+          <StatCard
+            label="Over budget"
+            value={budgetSummary.exceededBudgets}
+            icon={AlertTriangle}
+            tone={budgetSummary.exceededBudgets > 0 ? "negative" : "neutral"}
+          />
+          <StatCard
+            label="Avg. adherence"
+            value={`${Math.round(budgetSummary.averageAdherence)}%`}
+            icon={PieChart}
+          />
         </div>
       )}
 
@@ -313,10 +277,10 @@ export default function BudgetDashboard({
             <button
               key={key}
               onClick={() => setFilter(key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition-colors whitespace-nowrap ${
+              className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition-colors ${
                 isActive
-                  ? "bg-primary-tint border-primary text-primary-ink"
-                  : "bg-surface border-border text-ink-muted hover:bg-surface-sunken"
+                  ? "border-primary bg-primary-tint text-primary-ink"
+                  : "border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -351,26 +315,25 @@ export default function BudgetDashboard({
           ))}
         </div>
       ) : (
-        <div className="bg-surface rounded-lg border border-border p-12 text-center">
-          <Target className="w-16 h-16 text-ink-subtle mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-ink mb-2">
-            {filter === "all" ? "No budgets yet" : `No ${filter} budgets`}
-          </h3>
-          <p className="text-ink-muted mb-6">
-            {filter === "all"
-              ? "Create your first budget to start tracking your spending"
-              : `You don't have any ${filter} budgets right now`}
-          </p>
-          {filter === "all" && (
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary-ink text-surface rounded-lg hover:bg-primary-ink transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              Create Your First Budget
-            </button>
-          )}
-        </div>
+        <Card>
+          <EmptyState
+            icon={Target}
+            title={filter === "all" ? "No budgets yet" : `No ${filter} budgets`}
+            description={
+              filter === "all"
+                ? "Create your first budget to start tracking your spending."
+                : `You don't have any ${filter} budgets right now.`
+            }
+            action={
+              filter === "all"
+                ? {
+                    label: "Create your first budget",
+                    onClick: () => setIsCreateModalOpen(true),
+                  }
+                : undefined
+            }
+          />
+        </Card>
       )}
 
       {/* Modals */}

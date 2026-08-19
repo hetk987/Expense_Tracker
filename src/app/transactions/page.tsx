@@ -8,6 +8,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
+import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -97,81 +99,6 @@ function getCategoryIcon(category: string): string {
   if (categoryLower.includes("loan") || categoryLower.includes("payment"))
     return "💳";
   return "💳";
-}
-
-const statCardVariants = {
-  blue: {
-    card: "",
-    title: "text-primary-ink",
-    value: "text-primary-ink",
-    subtitle: "text-primary-ink",
-    iconBg: "bg-primary-ink/10",
-    icon: "text-primary-ink",
-  },
-  green: {
-    card: "",
-    title: "text-positive-ink",
-    value: "text-positive-ink",
-    subtitle: "text-positive-ink",
-    iconBg: "bg-positive/10",
-    icon: "text-positive-ink",
-  },
-  purple: {
-    card: "",
-    title: "text-primary-ink",
-    value: "text-primary-ink",
-    subtitle: "text-primary-ink",
-    iconBg: "bg-primary-ink/10",
-    icon: "text-primary-ink",
-  },
-  red: {
-    card: "",
-    title: "text-negative-ink",
-    value: "text-negative-ink",
-    subtitle: "text-negative-ink",
-    iconBg: "bg-negative/10",
-    icon: "text-negative-ink",
-  },
-} as const;
-
-type StatCardVariant = keyof typeof statCardVariants;
-
-function StatCard({
-  variant,
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-}: {
-  variant: StatCardVariant;
-  title: string;
-  value: React.ReactNode;
-  subtitle: string;
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  const v = statCardVariants[variant];
-  return (
-    <Card
-      className={`group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0 ${v.card}`}
-    >
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className={`text-sm font-medium ${v.title}`}>
-            {title}
-          </CardTitle>
-          <div
-            className={`w-10 h-10 ${v.iconBg} rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform`}
-          >
-            <Icon className={`h-5 w-5 ${v.icon}`} />
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className={`text-3xl font-bold ${v.value}`}>{value}</div>
-        <p className={`text-sm ${v.subtitle} mt-1`}>{subtitle}</p>
-      </CardContent>
-    </Card>
-  );
 }
 
 // Enhanced transaction icon component
@@ -661,12 +588,12 @@ export default function TransactionsPage() {
   if (loading) {
     return (
       <AuthWrapper>
-        <div className="min-h-screen bg-surface-sunken">
+        <div className="">
           <PageHeader
             title="Transactions"
             description="Manage and analyze your spending"
           />
-          <div className="container mx-auto px-6 py-8">
+          <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
             <TransactionSkeleton />
           </div>
         </div>
@@ -676,7 +603,7 @@ export default function TransactionsPage() {
 
   return (
     <AuthWrapper>
-      <div className="min-h-screen bg-surface-sunken">
+      <div className="">
         <PageHeader
           title="Transactions"
           description="Manage and analyze your spending"
@@ -697,55 +624,45 @@ export default function TransactionsPage() {
           }
         />
 
-        <div className="container mx-auto px-6 py-8">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
           {/* Enhanced Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
             {[
               {
-                variant: "blue" as const,
-                title: "Total Transactions",
+                label: "Transactions",
                 value: transactionStats.totalCount,
-                subtitle: "Transactions",
+                caption: "In range",
                 icon: CreditCard,
               },
               {
-                variant: "green" as const,
-                title: "Total Spent",
+                label: "Total spent",
                 value: formatCurrency(transactionStats.totalSpending),
-                subtitle: "Total Spent",
+                caption: "In range",
                 icon: DollarSign,
+                tone: "negative" as const,
               },
               {
-                variant: "purple" as const,
-                title: "Average Amount",
+                label: "Average",
                 value: formatCurrency(transactionStats.averageAmount),
-                subtitle: "Average",
+                caption: "Per transaction",
                 icon: TrendingUp,
               },
               {
-                variant: "red" as const,
-                title: "Largest Amount",
+                label: "Largest",
                 value: formatCurrency(transactionStats.largestAmount),
-                subtitle: "Largest",
+                caption: "Single charge",
                 icon: Activity,
               },
             ].map((stat) => (
-              <StatCard
-                key={stat.title}
-                variant={stat.variant}
-                title={stat.title}
-                value={stat.value}
-                subtitle={stat.subtitle}
-                icon={stat.icon}
-              />
+              <StatCard key={stat.label} {...stat} />
             ))}
           </div>
 
           {/* Enhanced Search and Filters - Shared between tabs */}
-          <Card className="p-6 border-0 shadow-apple-lg mb-6">
+          <Card className="p-6 mb-6">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-lg font-semibold text-ink">Filters</h3>
+                <h3 className="font-display text-lg text-ink">Filters</h3>
                 <p className="text-sm text-ink-subtle">
                   Filter data to analyze specific time periods and categories
                 </p>
@@ -1024,7 +941,7 @@ export default function TransactionsPage() {
             {/* Transactions Tab */}
             <TabsContent value="transactions" className="space-y-6">
               {/* Transactions List */}
-              <Card className="border-0 shadow-apple-lg">
+              <Card className="">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
@@ -1091,7 +1008,7 @@ export default function TransactionsPage() {
                       {transactions.map((transaction, index) => (
                         <div
                           key={transaction.id}
-                          className="group relative bg-surface rounded-2xl border border-border p-6 hover:shadow-apple-lg transition-all duration-200 hover:border-primary animate-slide-up cursor-pointer"
+                          className="group relative bg-surface rounded-2xl border border-border p-6 transition-all duration-200 hover:border-primary animate-slide-up cursor-pointer"
                           style={{
                             animationDelay: `${index * 0.05}s`,
                             borderLeftColor: getAccountColor(
@@ -1146,7 +1063,7 @@ export default function TransactionsPage() {
 
                             <div className="text-right flex flex-col justify-center">
                               <div
-                                className={`text-xl font-bold ${
+                                className={`font-display text-xl ${
                                   transaction.amount > 0
                                     ? "text-negative-ink"
                                     : "text-positive-ink"
@@ -1220,7 +1137,7 @@ export default function TransactionsPage() {
             <TabsContent value="analytics" className="space-y-6">
               <ChartErrorBoundary
                 fallback={
-                  <Card className="p-6 border-0 shadow-apple-lg">
+                  <Card className="p-6">
                     <div className="text-center py-8">
                       <div className="w-16 h-16 mx-auto mb-4 bg-negative-tint rounded-full flex items-center justify-center">
                         <AlertTriangle className="h-8 w-8 text-negative" />
@@ -1243,9 +1160,9 @@ export default function TransactionsPage() {
                 }
               >
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card className="p-6 border-0 shadow-apple-lg">
+                  <Card className="p-6">
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-semibold text-ink">
+                      <h3 className="font-display text-lg text-ink">
                         Spending Trends
                       </h3>
                     </div>
@@ -1270,9 +1187,9 @@ export default function TransactionsPage() {
                     </div>
                   </Card>
 
-                  <Card className="p-6 border-0 shadow-apple-lg">
+                  <Card className="p-6">
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-semibold text-ink">
+                      <h3 className="font-display text-lg text-ink">
                         Top Categories
                       </h3>
                       <div className="flex gap-2 bg-surface-sunken rounded-lg p-1">
@@ -1323,8 +1240,8 @@ export default function TransactionsPage() {
                   </Card>
                 </div>
 
-                <Card className="p-6 border-0 shadow-apple-lg mt-6">
-                  <h3 className="text-lg font-semibold text-ink mb-4">
+                <Card className="p-6 mt-6">
+                  <h3 className="font-display text-lg text-ink mb-4">
                     Spending by Card
                   </h3>
                   <div className="h-64">
@@ -1370,7 +1287,7 @@ export default function TransactionsPage() {
               <div className="relative z-50 w-full max-w-lg mx-4 rounded-2xl bg-surface text-ink shadow-2xl border border-border">
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-surface-sunken rounded-t-2xl">
                   <div>
-                    <h3 className="text-lg font-semibold text-ink">
+                    <h3 className="font-display text-lg text-ink">
                       Edit transaction
                     </h3>
                     <p className="text-xs text-ink-subtle mt-1">
