@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
 /**
  * Verifies the CRON_SECRET on an inbound cron request.
@@ -7,13 +7,15 @@ import { NextRequest, NextResponse } from 'next/server';
  * schedule since query params land in access logs.
  */
 export function verifyCronSecret(request: NextRequest): NextResponse | null {
-    const authHeader = request.headers.get('authorization');
-    const bearerSecret = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-    const secret = bearerSecret || request.nextUrl.searchParams.get('secret');
+  const authHeader = request.headers.get("authorization");
+  const bearerSecret = authHeader?.startsWith("Bearer ")
+    ? authHeader.slice(7)
+    : null;
+  const secret = bearerSecret || request.nextUrl.searchParams.get("secret");
 
-    if (!secret || secret !== process.env.CRON_SECRET) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  if (!secret || secret !== process.env.CRON_SECRET) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-    return null;
+  return null;
 }

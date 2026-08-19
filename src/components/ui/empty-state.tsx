@@ -37,9 +37,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         </div>
       )}
 
-      <h3 className="font-display text-xl text-ink mb-2">
-        {title}
-      </h3>
+      <h3 className="font-display text-xl text-ink mb-2">{title}</h3>
 
       <p className="mx-auto mb-7 max-w-sm text-sm leading-relaxed text-ink-muted">
         {description}

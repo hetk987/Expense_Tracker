@@ -3,12 +3,7 @@ import { cn } from "@/lib/utils";
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?:
-    | "default"
-    | "secondary"
-    | "outline"
-    | "positive"
-    | "negative"
-    | "warning";
+    "default" | "secondary" | "outline" | "positive" | "negative" | "warning";
 }
 
 const variantClasses: Record<NonNullable<BadgeProps["variant"]>, string> = {
@@ -28,7 +23,7 @@ function Badge({ className, variant = "default", ...props }: BadgeProps) {
         // transparent so they don't render a stray 1px edge.
         "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-[0.01em]",
         variantClasses[variant],
-        className
+        className,
       )}
       {...props}
     />

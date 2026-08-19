@@ -47,7 +47,7 @@ export function StatCard({
       <p
         className={cn(
           "tabular mt-3 font-display text-[1.75rem] leading-none",
-          toneClasses[tone]
+          toneClasses[tone],
         )}
       >
         {value}

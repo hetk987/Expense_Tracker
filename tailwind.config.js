@@ -90,7 +90,11 @@ module.exports = {
       },
 
       fontFamily: {
-        display: ["var(--font-display)", "Georgia", ...defaultTheme.fontFamily.serif],
+        display: [
+          "var(--font-display)",
+          "Georgia",
+          ...defaultTheme.fontFamily.serif,
+        ],
         sans: ["var(--font-sans)", ...defaultTheme.fontFamily.sans],
       },
 
@@ -107,7 +111,8 @@ module.exports = {
       boxShadow: {
         soft: "0 1px 2px rgb(66 52 32 / 0.04), 0 1px 3px rgb(66 52 32 / 0.03)",
         lift: "0 2px 4px rgb(66 52 32 / 0.04), 0 8px 16px -4px rgb(66 52 32 / 0.06)",
-        float: "0 4px 8px rgb(66 52 32 / 0.04), 0 16px 32px -8px rgb(66 52 32 / 0.08)",
+        float:
+          "0 4px 8px rgb(66 52 32 / 0.04), 0 16px 32px -8px rgb(66 52 32 / 0.08)",
       },
 
       animation: {

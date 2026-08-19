@@ -4,7 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { BarChart3, CreditCard, GitCompare, Target, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  CreditCard,
+  GitCompare,
+  Target,
+  Wallet,
+} from "lucide-react";
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 
 const navigation = [
