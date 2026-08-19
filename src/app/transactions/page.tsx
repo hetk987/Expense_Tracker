@@ -112,7 +112,7 @@ const TransactionIcon = ({
 
   if (!transaction.categoryIcon || imageError) {
     return (
-      <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shadow-sm">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xl">
         {getCategoryIcon(transaction.category)}
       </div>
     );
@@ -120,7 +120,7 @@ const TransactionIcon = ({
 
   return (
     <div className="relative">
-      <div className="w-12 h-12 rounded-full flex items-center justify-center shadow-sm">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken">
         {imageLoading && (
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
@@ -128,8 +128,8 @@ const TransactionIcon = ({
         )}
         <Image
           src={transaction.categoryIcon}
-          width={48}
-          height={48}
+          width={44}
+          height={44}
           alt={`${transaction.category} icon`}
           className={`rounded-full ${
             imageLoading ? "opacity-0" : "opacity-100"
@@ -588,12 +588,12 @@ export default function TransactionsPage() {
   if (loading) {
     return (
       <AuthWrapper>
-        <div className="">
+        <div>
           <PageHeader
             title="Transactions"
             description="Manage and analyze your spending"
           />
-          <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+          <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
             <TransactionSkeleton />
           </div>
         </div>
@@ -603,7 +603,7 @@ export default function TransactionsPage() {
 
   return (
     <AuthWrapper>
-      <div className="">
+      <div>
         <PageHeader
           title="Transactions"
           description="Manage and analyze your spending"
@@ -624,7 +624,7 @@ export default function TransactionsPage() {
           }
         />
 
-        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
           {/* Enhanced Stats Cards */}
           <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
             {[
@@ -687,7 +687,7 @@ export default function TransactionsPage() {
                 placeholder="Search transactions, merchants, or categories..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 pr-10 rounded-xl"
+                className="pl-10 pr-10 rounded-lg"
               />
               {searchTerm && (
                 <Button
@@ -713,7 +713,7 @@ export default function TransactionsPage() {
                     onChange={(e) =>
                       handlePendingFilterChange("startDate", e.target.value)
                     }
-                    className="rounded-xl"
+                    className="rounded-lg"
                   />
 
                   {/* End Date Input */}
@@ -724,7 +724,7 @@ export default function TransactionsPage() {
                     onChange={(e) =>
                       handlePendingFilterChange("endDate", e.target.value)
                     }
-                    className="rounded-xl"
+                    className="rounded-lg"
                   />
 
                   {/* Category Filter */}
@@ -737,7 +737,7 @@ export default function TransactionsPage() {
                       )
                     }
                   >
-                    <SelectTrigger className="rounded-xl">
+                    <SelectTrigger className="rounded-lg">
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -757,7 +757,7 @@ export default function TransactionsPage() {
                       handlePendingFilterChange("status", value)
                     }
                   >
-                    <SelectTrigger className="rounded-xl">
+                    <SelectTrigger className="rounded-lg">
                       <SelectValue placeholder="Status" />
                     </SelectTrigger>
                     <SelectContent>
@@ -921,17 +921,17 @@ export default function TransactionsPage() {
             onValueChange={setActiveTab}
             className="w-full"
           >
-            <TabsList className="grid w-full h-full grid-cols-2 mb-6 rounded-xl shadow-sm border border-border">
+            <TabsList className="grid w-full h-full grid-cols-2 mb-6 rounded-lg shadow-sm border border-border">
               <TabsTrigger
                 value="transactions"
-                className="flex w-full h-full items-center rounded-xl justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-primary-ink data-[state=active]:shadow-sm"
+                className="flex w-full h-full items-center rounded-lg justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-primary-ink data-[state=active]:shadow-sm"
               >
                 <CreditCard className="h-4 w-4" />
                 Transactions
               </TabsTrigger>
               <TabsTrigger
                 value="analytics"
-                className="flex w-full h-full items-center rounded-xl justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-positive-ink data-[state=active]:shadow-sm"
+                className="flex w-full h-full items-center rounded-lg justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-positive-ink data-[state=active]:shadow-sm"
               >
                 <BarChart3 className="h-4 w-4" />
                 Analytics
@@ -941,7 +941,7 @@ export default function TransactionsPage() {
             {/* Transactions Tab */}
             <TabsContent value="transactions" className="space-y-6">
               {/* Transactions List */}
-              <Card className="">
+              <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
@@ -949,8 +949,7 @@ export default function TransactionsPage() {
                         Transaction History
                       </CardTitle>
                       <CardDescription className="text-ink-muted">
-                        {transactions.length} of{""}
-                        {pagination.total} transactions
+                        {transactions.length} of {pagination.total} transactions
                       </CardDescription>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1008,9 +1007,11 @@ export default function TransactionsPage() {
                       {transactions.map((transaction, index) => (
                         <div
                           key={transaction.id}
-                          className="group relative bg-surface rounded-2xl border border-border p-6 transition-all duration-200 hover:border-primary animate-slide-up cursor-pointer"
+                          className="group relative cursor-pointer rounded-2xl border border-border bg-surface p-6 transition-colors hover:border-border-strong animate-slide-up"
                           style={{
-                            animationDelay: `${index * 0.05}s`,
+                            // Capped: at 0.05s per row a 100-row page left the
+                            // last item arriving five seconds late.
+                            animationDelay: `${Math.min(index, 8) * 0.03}s`,
                             borderLeftColor: getAccountColor(
                               transaction.account,
                             ),
@@ -1083,15 +1084,9 @@ export default function TransactionsPage() {
                   {pagination.total > pageSize && (
                     <div className="flex items-center justify-between mt-6 pt-6 border-t border-border">
                       <div className="text-sm text-ink-subtle">
-                        Showing{""}
-                        {(currentPage - 1) * pageSize + 1}
-                        {""}
-                        to{""}
-                        {Math.min(currentPage * pageSize, pagination.total)}
-                        {""}
-                        of {pagination.total}
-                        {""}
-                        transactions
+                        Showing {(currentPage - 1) * pageSize + 1} to{" "}
+                        {Math.min(currentPage * pageSize, pagination.total)} of{" "}
+                        {pagination.total} transactions
                       </div>
                       <div className="flex items-center gap-2">
                         <Button
@@ -1109,8 +1104,7 @@ export default function TransactionsPage() {
                           Previous
                         </Button>
                         <span className="text-sm text-ink-muted px-3">
-                          Page {currentPage} of{""}
-                          {totalPages}
+                          Page {currentPage} of {totalPages}
                         </span>
                         <Button
                           variant="outline"
@@ -1313,7 +1307,7 @@ export default function TransactionsPage() {
                         : ""}
                     </div>
                     <div className="mt-1">
-                      Transaction ID:{""}
+                      Transaction ID:{" "}
                       <span className="font-mono text-[11px] break-all">
                         {editingTransaction.id}
                       </span>

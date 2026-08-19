@@ -193,7 +193,7 @@ export default function BudgetAlertPanel({
   if (loading) {
     return (
       <div
-        className={`${className} bg-surface rounded-xl p-6 border border-border `}
+        className={`${className} bg-surface rounded-lg p-6 border border-border `}
       >
         <div className="animate-pulse space-y-4">
           <div className="h-6 bg-border rounded w-1/3"></div>
@@ -209,7 +209,7 @@ export default function BudgetAlertPanel({
 
   return (
     <div
-      className={`${className} bg-surface rounded-xl p-6 border border-border `}
+      className={`${className} bg-surface rounded-lg p-6 border border-border `}
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
@@ -317,7 +317,7 @@ export default function BudgetAlertPanel({
                         alert.isRead ? "opacity-60" : ""
                       }`}
                     >
-                      Amount: {formatCurrency(alert.amount)} •{""}
+                      Amount: {formatCurrency(alert.amount)} •{" "}
                       {formatDistanceToNow(new Date(alert.triggeredAt), {
                         addSuffix: true,
                       })}

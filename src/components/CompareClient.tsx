@@ -295,7 +295,7 @@ export default function CompareClient() {
           title="Compare"
           description="Side-by-side transaction analytics"
         />
-        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
           <DashboardSkeleton />
         </div>
       </div>
@@ -348,7 +348,7 @@ export default function CompareClient() {
         description="Side-by-side transaction analytics by date range, card, merchant, or category"
       />
 
-      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
         {/* Compare by */}
         <Card className="mb-6 bg-surface">
           <CardHeader className="pb-3">
@@ -403,7 +403,7 @@ export default function CompareClient() {
                       onChange={(e) =>
                         updateForm({ leftStart: e.target.value })
                       }
-                      className="rounded-xl border-border"
+                      className="rounded-lg border-border"
                     />
                   </div>
                   <div>
@@ -414,7 +414,7 @@ export default function CompareClient() {
                       type="date"
                       value={formState.leftEnd?.split("T")[0] ?? ""}
                       onChange={(e) => updateForm({ leftEnd: e.target.value })}
-                      className="rounded-xl border-border"
+                      className="rounded-lg border-border"
                     />
                   </div>
                 </>
@@ -460,7 +460,7 @@ export default function CompareClient() {
                     placeholder="Search merchant..."
                     value={formState.leftSearch ?? ""}
                     onChange={(e) => updateForm({ leftSearch: e.target.value })}
-                    className="rounded-xl border-border"
+                    className="rounded-lg border-border"
                   />
                 </div>
               )}
@@ -475,7 +475,7 @@ export default function CompareClient() {
                       updateForm({ leftCategory: v === "all" ? "" : v })
                     }
                   >
-                    <SelectTrigger className="rounded-xl border-border">
+                    <SelectTrigger className="rounded-lg border-border">
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -518,7 +518,7 @@ export default function CompareClient() {
                       onChange={(e) =>
                         updateForm({ rightStart: e.target.value })
                       }
-                      className="rounded-xl border-border"
+                      className="rounded-lg border-border"
                     />
                   </div>
                   <div>
@@ -529,7 +529,7 @@ export default function CompareClient() {
                       type="date"
                       value={formState.rightEnd?.split("T")[0] ?? ""}
                       onChange={(e) => updateForm({ rightEnd: e.target.value })}
-                      className="rounded-xl border-border"
+                      className="rounded-lg border-border"
                     />
                   </div>
                 </>
@@ -577,7 +577,7 @@ export default function CompareClient() {
                     onChange={(e) =>
                       updateForm({ rightSearch: e.target.value })
                     }
-                    className="rounded-xl border-border"
+                    className="rounded-lg border-border"
                   />
                 </div>
               )}
@@ -592,7 +592,7 @@ export default function CompareClient() {
                       updateForm({ rightCategory: v === "all" ? "" : v })
                     }
                   >
-                    <SelectTrigger className="rounded-xl border-border">
+                    <SelectTrigger className="rounded-lg border-border">
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -635,7 +635,7 @@ export default function CompareClient() {
                     onChange={(e) =>
                       updateForm({ sharedStart: e.target.value })
                     }
-                    className="rounded-xl border-border"
+                    className="rounded-lg border-border"
                   />
                 </div>
                 <div>
@@ -646,7 +646,7 @@ export default function CompareClient() {
                     type="date"
                     value={formState.sharedEnd?.split("T")[0] ?? ""}
                     onChange={(e) => updateForm({ sharedEnd: e.target.value })}
-                    className="rounded-xl border-border"
+                    className="rounded-lg border-border"
                   />
                 </div>
               </div>
@@ -662,7 +662,7 @@ export default function CompareClient() {
                     updateForm({ sharedCategory: v === "all" ? "" : v })
                   }
                 >
-                  <SelectTrigger className="rounded-xl max-w-xs border-border">
+                  <SelectTrigger className="rounded-lg max-w-xs border-border">
                     <SelectValue placeholder="All categories" />
                   </SelectTrigger>
                   <SelectContent>
@@ -797,7 +797,7 @@ export default function CompareClient() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-4">
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Total spending
@@ -807,7 +807,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-positive-ink">
                           Avg transaction
@@ -817,7 +817,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Largest
@@ -827,7 +827,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Transactions
@@ -844,7 +844,7 @@ export default function CompareClient() {
                         <CardTitle className="text-base font-semibold text-ink">
                           By category
                         </CardTitle>
-                        <div className="flex gap-1 bg-surface-sunken rounded-xl p-1">
+                        <div className="flex gap-1 bg-surface-sunken rounded-lg p-1">
                           <Button
                             variant={chartView === "pie" ? "default" : "ghost"}
                             size="sm"
@@ -900,7 +900,7 @@ export default function CompareClient() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-4">
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Total spending
@@ -910,7 +910,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-positive-ink">
                           Avg transaction
@@ -922,7 +922,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Largest
@@ -934,7 +934,7 @@ export default function CompareClient() {
                         </p>
                       </CardContent>
                     </Card>
-                    <Card className="">
+                    <Card>
                       <CardContent className="pt-4">
                         <p className="text-sm font-medium text-primary-ink">
                           Transactions
@@ -951,7 +951,7 @@ export default function CompareClient() {
                         <CardTitle className="text-base font-semibold text-ink">
                           By category
                         </CardTitle>
-                        <div className="flex gap-1 bg-surface-sunken rounded-xl p-1">
+                        <div className="flex gap-1 bg-surface-sunken rounded-lg p-1">
                           <Button
                             variant={chartView === "pie" ? "default" : "ghost"}
                             size="sm"

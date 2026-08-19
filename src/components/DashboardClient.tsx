@@ -148,14 +148,14 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
         <DashboardSkeleton />
       </div>
     );
   }
 
   return (
-    <div className="">
+    <div>
       <PageHeader
         title="Dashboard"
         description="Spending, trends, and where the money's going"
@@ -183,7 +183,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
         {allCategories.length > 1 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
@@ -274,7 +274,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          <Card className="">
+          <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -285,7 +285,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                     Visual breakdown of your expenses
                   </CardDescription>
                 </div>
-                <div className="flex gap-2 bg-surface-sunken rounded-xl p-1">
+                <div className="flex gap-2 bg-surface-sunken rounded-lg p-1">
                   <Button
                     variant={chartView === "pie" ? "default" : "ghost"}
                     size="sm"
@@ -316,7 +316,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             </CardContent>
           </Card>
 
-          <Card className="">
+          <Card>
             <CardHeader>
               <CardTitle className="font-display text-xl text-ink">
                 Spending Over Time
@@ -333,15 +333,14 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
           </Card>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-1">
-            <BudgetOverview />
-          </div>
-          <div className="lg:col-span-2" />
+        {/* Was a 3-col grid with an empty 2-col spacer, leaving two thirds of
+            the row blank. */}
+        <div className="mb-8">
+          <BudgetOverview />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="">
+          <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -379,10 +378,10 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                   {accounts.map((account) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between p-4 border border-border rounded-xl bg-surface-sunken hover:bg-surface-sunken transition-colors"
+                      className="flex items-center justify-between p-4 border border-border rounded-lg bg-surface-sunken hover:bg-surface-sunken transition-colors"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-lg flex items-center justify-center">
                           <CreditCard className="h-5 w-5 text-primary-ink" />
                         </div>
                         <div>
@@ -406,7 +405,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             </CardContent>
           </Card>
 
-          <Card className="">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-ink">
                 <Calendar className="h-5 w-5" />
@@ -436,10 +435,10 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                   {filteredTransactions.slice(0, 5).map((transaction) => (
                     <div
                       key={transaction.id}
-                      className="flex items-center justify-between p-4 border border-border rounded-xl bg-surface-sunken hover:bg-surface-sunken transition-colors group"
+                      className="flex items-center justify-between p-4 border border-border rounded-lg bg-surface-sunken hover:bg-surface-sunken transition-colors group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-lg flex items-center justify-center">
                           <Image
                             src={transaction.categoryIcon || ""}
                             alt={transaction.name}

@@ -154,7 +154,7 @@ export default function AccountsPage() {
 
   return (
     <AuthWrapper>
-      <div className="">
+      <div>
         <PageHeader
           title="Cards"
           description="Your linked cards"
@@ -183,10 +183,10 @@ export default function AccountsPage() {
           }
         />
 
-        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-2">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
           {banner && (
             <div
-              className={`mb-6 flex items-center justify-between gap-3 p-4 rounded-xl border ${
+              className={`mb-6 flex items-center justify-between gap-3 p-4 rounded-lg border ${
                 banner.type === "linked"
                   ? "bg-positive-tint border-positive text-positive-ink"
                   : "bg-warning-tint border-warning text-warning-ink"
@@ -207,7 +207,7 @@ export default function AccountsPage() {
           )}
 
           {error && (
-            <div className="mb-6 p-4 bg-negative-tint border border-negative rounded-xl text-negative-ink text-sm">
+            <div className="mb-6 p-4 bg-negative-tint border border-negative rounded-lg text-negative-ink text-sm">
               {error}
             </div>
           )}
@@ -233,12 +233,12 @@ export default function AccountsPage() {
                 return (
                   <div
                     key={account.id}
-                    className="flex items-center justify-between p-4 rounded-xl border border-border bg-surface"
+                    className="flex items-center justify-between p-4 rounded-lg border border-border bg-surface"
                     style={{ borderLeftColor: color, borderLeftWidth: 4 }}
                   >
                     <div className="flex items-center gap-4 min-w-0">
                       <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                        className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
                         style={{ backgroundColor: `${color}1A` }}
                       >
                         <CreditCard className="h-5 w-5" style={{ color }} />

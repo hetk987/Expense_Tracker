@@ -119,7 +119,10 @@ export default function BudgetProgressCard({
 
   return (
     <div
-      className={`${className} ${statusInfo.bgColor} ${statusInfo.borderColor} border rounded-xl p-6 transition-all duration-200 hover:shadow-lg`}
+      // The card stays on surface; the status badge and progress bar carry the
+      // colour. Tinting the whole card meant a grid of budgets read as three
+      // competing washes rather than a list.
+      className={`${className} rounded-2xl border border-border bg-surface p-6 shadow-soft transition-colors hover:border-border-strong`}
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
@@ -172,9 +175,9 @@ export default function BudgetProgressCard({
             {Math.round(percentage)}%
           </span>
         </div>
-        <div className="w-full bg-border rounded-full h-3">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
           <div
-            className={`h-3 rounded-full transition-colors ${getProgressBarColor()}`}
+            className={`h-2 rounded-full transition-[width] duration-500 ${getProgressBarColor()}`}
             style={{ width: `${Math.min(percentage, 100)}%` }}
           />
         </div>
@@ -288,9 +291,9 @@ export default function BudgetProgressCard({
                     </span>
                   </div>
                   <div className="space-y-1 min-w-0">
-                    <div className="w-full bg-border rounded-full h-2 overflow-hidden">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken">
                       <div
-                        className="h-2 rounded-full bg-ink-subtle transition-colors min-w-0"
+                        className="h-1.5 min-w-0 rounded-full bg-ink-subtle"
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>

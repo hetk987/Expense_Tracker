@@ -55,7 +55,7 @@ export default function BudgetOverview({
   if (loading) {
     return (
       <div
-        className={`${className} bg-surface rounded-xl p-6 border border-border `}
+        className={`${className} bg-surface rounded-lg p-6 border border-border `}
       >
         <div className="animate-pulse">
           <div className="h-6 bg-border rounded w-1/3 mb-4"></div>
@@ -72,7 +72,7 @@ export default function BudgetOverview({
   if (!budgetSummary || budgetProgress.length === 0) {
     return (
       <div
-        className={`${className} bg-surface rounded-xl p-6 border border-border `}
+        className={`${className} bg-surface rounded-lg p-6 border border-border `}
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-display text-lg text-ink">Budget Overview</h3>
@@ -138,7 +138,7 @@ export default function BudgetOverview({
 
   return (
     <div
-      className={`${className} bg-surface rounded-xl p-6 border border-border `}
+      className={`${className} bg-surface rounded-lg p-6 border border-border `}
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
