@@ -1011,8 +1011,15 @@ export class PlaidService {
       }
     }
 
-    // Legacy TRANSACTIONS codes (DEFAULT_UPDATE etc.) are superseded by
-    // SYNC_UPDATES_AVAILABLE and intentionally ignored.
+    // Plaid only starts sending SYNC_UPDATES_AVAILABLE once /transactions/sync
+    // has been called for an Item. Until then, existing Items still get the
+    // legacy codes (DEFAULT_UPDATE etc.) — use one to run that first sync.
+    // After that the legacy codes are redundant and ignored.
+    if (webhook_type === "TRANSACTIONS" && !item.cursor) {
+      const result = await this.syncItem(item);
+      return { synced: result.ok };
+    }
+
     return { synced: false };
   }
 
