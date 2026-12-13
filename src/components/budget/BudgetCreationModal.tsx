@@ -12,6 +12,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { format, addDays, addWeeks, addMonths, addYears } from "date-fns";
+import { Button } from "@/components/ui/button";
 
 interface BudgetCreationModalProps {
   isOpen: boolean;
@@ -512,23 +513,15 @@ export default function BudgetCreationModal({
 
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-ink-muted bg-surface-sunken rounded-lg hover:bg-border transition-colors"
-            >
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2 bg-primary-ink text-surface rounded-lg hover:bg-primary-ink disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
-            >
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading && (
                 <div className="w-4 h-4 border-2 border-surface/30 border-t-white rounded-full animate-spin" />
               )}
               {isEditing ? "Update Budget" : "Create Budget"}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

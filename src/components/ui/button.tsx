@@ -12,8 +12,9 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 // Filled variants use the darker `-ink` step: white on the mid-tone fills is
 // only ~3.7:1, which fails AA for label text.
 const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  default: "bg-primary-ink text-surface hover:bg-primary-ink shadow-soft",
-  destructive: "bg-negative text-surface hover:bg-negative-ink shadow-soft",
+  default: "bg-primary-ink text-surface hover:bg-primary-ink-hover shadow-soft",
+  destructive:
+    "bg-negative-ink text-surface hover:bg-negative-ink-hover shadow-soft",
   outline:
     "border border-border-strong bg-surface text-ink hover:bg-surface-sunken hover:border-ink-subtle",
   secondary: "bg-surface-sunken text-ink hover:bg-border",

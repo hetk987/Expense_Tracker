@@ -40,6 +40,7 @@ module.exports = {
         primary: {
           DEFAULT: token("primary"),
           ink: token("primary-ink"),
+          "ink-hover": token("primary-ink-hover"),
           tint: token("primary-tint"),
           50: "#FDF8EE",
           100: "#F7EBD2",
@@ -60,6 +61,7 @@ module.exports = {
         negative: {
           DEFAULT: token("negative"),
           ink: token("negative-ink"),
+          "ink-hover": token("negative-ink-hover"),
           tint: token("negative-tint"),
         },
         warning: {

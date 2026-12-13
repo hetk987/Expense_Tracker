@@ -5,6 +5,8 @@ import { usePlaidLink } from "react-plaid-link";
 import AuthWrapper from "@/components/AuthWrapper";
 import PageHeader from "@/components/ui/page-header";
 import EmptyState from "@/components/ui/empty-state";
+import { Card } from "@/components/ui/card";
+import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import ConfirmationModal from "@/components/ui/confirmation-modal";
 import { plaidApi } from "@/lib/api";
@@ -183,10 +185,10 @@ export default function AccountsPage() {
           }
         />
 
-        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
+        <Container className="pb-20">
           {banner && (
             <div
-              className={`mb-6 flex items-center justify-between gap-3 p-4 rounded-lg border ${
+              className={`mb-6 flex items-center justify-between gap-3 rounded-2xl border p-4 ${
                 banner.type === "linked"
                   ? "bg-positive-tint border-positive text-positive-ink"
                   : "bg-warning-tint border-warning text-warning-ink"
@@ -207,7 +209,7 @@ export default function AccountsPage() {
           )}
 
           {error && (
-            <div className="mb-6 p-4 bg-negative-tint border border-negative rounded-lg text-negative-ink text-sm">
+            <div className="mb-6 rounded-2xl border border-negative bg-negative-tint p-4 text-sm text-negative-ink">
               {error}
             </div>
           )}
@@ -227,34 +229,35 @@ export default function AccountsPage() {
               }}
             />
           ) : (
-            <div className="space-y-3">
+            <Card className="divide-y divide-border">
               {accounts.map((account) => {
                 const color = getAccountColor(account);
                 return (
                   <div
                     key={account.id}
-                    className="flex items-center justify-between p-4 rounded-lg border border-border bg-surface"
-                    style={{ borderLeftColor: color, borderLeftWidth: 4 }}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5"
                   >
-                    <div className="flex items-center gap-4 min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
                       <div
-                        className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
                         style={{ backgroundColor: `${color}1A` }}
                       >
-                        <CreditCard className="h-5 w-5" style={{ color }} />
+                        <CreditCard className="h-4 w-4" style={{ color }} />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-medium text-ink truncate">
+                        <p className="truncate text-[14px] font-medium text-ink">
                           {account.name}
                         </p>
-                        <p className="text-sm text-ink-subtle">
-                          {account.mask ? `••••${account.mask}` : ""} •{" "}
+                        <p className="text-[12px] text-ink-subtle">
+                          {account.mask
+                            ? `\u2022\u2022\u2022\u2022${account.mask} \u00b7 `
+                            : ""}
                           {account.type}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex shrink-0 items-center gap-2">
                       <div className="relative">
                         <button
                           onClick={() =>
@@ -262,19 +265,19 @@ export default function AccountsPage() {
                               openSwatchFor === account.id ? null : account.id,
                             )
                           }
-                          className="w-6 h-6 rounded-full border-2 border-surface shadow"
+                          className="h-6 w-6 rounded-full border-2 border-surface shadow"
                           style={{ backgroundColor: color }}
-                          title="Change color"
+                          aria-label={`Change color for ${account.name}`}
                         />
                         {openSwatchFor === account.id && (
-                          <div className="absolute right-0 top-8 z-10 flex gap-1.5 p-2 bg-surface border border-border rounded-lg shadow-lift">
+                          <div className="absolute right-0 top-8 z-10 flex gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-lift">
                             {CARD_COLORS.map((swatch) => (
                               <button
                                 key={swatch.value}
                                 onClick={() =>
                                   handleColorPick(account.id, swatch.value)
                                 }
-                                className="w-5 h-5 rounded-full"
+                                className="h-5 w-5 rounded-full"
                                 style={{ backgroundColor: swatch.value }}
                                 title={swatch.name}
                               />
@@ -289,7 +292,7 @@ export default function AccountsPage() {
                           openUnlinkModal(account.id, account.name)
                         }
                         disabled={unlinking === account.id}
-                        className="text-negative-ink hover:text-negative-ink hover:bg-negative-tint"
+                        className="text-negative-ink hover:bg-negative-tint"
                       >
                         {unlinking === account.id ? "Unlinking..." : "Unlink"}
                       </Button>
@@ -297,9 +300,9 @@ export default function AccountsPage() {
                   </div>
                 );
               })}
-            </div>
+            </Card>
           )}
-        </div>
+        </Container>
 
         <ConfirmationModal
           isOpen={unlinkModal.isOpen}

@@ -53,11 +53,39 @@ export const CHART_COLORS = {
   },
 };
 
+/** The aggregated tail bucket. Shared with collapseTail() in chartUtils. */
+export const OTHER_LABEL = "Other";
+
 /** Fixed-order assignment; anything past the ramp is the neutral Other bucket. */
 export const seriesColor = (index: number): string =>
   index < CHART_COLORS.categorical.length
     ? CHART_COLORS.categorical[index]
     : CHART_COLORS.other;
+
+/**
+ * Like seriesColor, but the aggregated tail always takes the neutral hue no
+ * matter where it lands in the order — collapseTail can emit "Other" at index
+ * 3, and a categorical hue there would imply it is a category like the rest.
+ */
+export const categoryColor = (label: string, index: number): string =>
+  label === OTHER_LABEL ? CHART_COLORS.other : seriesColor(index);
+
+/**
+ * Arc chrome for pie/doughnut datasets.
+ *
+ * `borderAlign: "inner"` is the load-bearing part. With Chart.js's default
+ * "center" the stroke straddles the arc edge and overlaps its neighbour, so a
+ * slice narrower than ~2x borderWidth gets painted over from both sides and its
+ * colour never renders at all. Drawing the border inside the arc, at 1px, and
+ * getting the visual gap from `spacing` instead, keeps thin slices visible.
+ */
+export const arcStyle = () => ({
+  borderWidth: 1,
+  borderColor: cssRgb("surface", "#FFFDF8"),
+  borderAlign: "inner" as const,
+  spacing: 2,
+  hoverOffset: 8,
+});
 
 export const getThemeColors = () => ({
   background: cssRgb("surface", "#FFFDF8"),

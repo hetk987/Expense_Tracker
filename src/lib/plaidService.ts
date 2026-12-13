@@ -7,7 +7,10 @@ import {
 } from "plaid";
 import { prisma } from "./prismaClient";
 import { getCurrentYearRange, createLocalDate, toDateString } from "./utils";
-import { filterOutCreditCardPaymentsPartial } from "./chartUtils";
+import {
+  filterOutCreditCardPaymentsPartial,
+  NON_SPEND_CATEGORIES,
+} from "./chartUtils";
 import type { TransactionFilters, UpdateTransactionPayload } from "@/types";
 
 const TRANSACTION_LIMITS = { DASHBOARD: 1000 } as const;
@@ -394,18 +397,10 @@ export class PlaidService {
 
       // Single query to get transactions with aggregated stats
       const [transactions, stats] = await Promise.all([
+        // The list itself intentionally includes loan/card payments — only
+        // the stats aggregate below excludes them from "spending".
         prisma.plaidTransaction.findMany({
-          where: {
-            ...where,
-            // Exclude credit card payments at database level
-            // NOT: {
-            //     AND: [
-            //         { name: { contains: 'INTERNET PAYMENT - THANK YOU', mode: 'insensitive' } },
-            //         { merchantName: null },
-            //         { category: 'LOAN_PAYMENTS' }
-            //     ]
-            // }
-          },
+          where,
           include: { account: true },
           orderBy: this.buildOrderBy(filters),
           take: filters.limit || TRANSACTION_LIMITS.DASHBOARD,
@@ -417,18 +412,11 @@ export class PlaidService {
           where: {
             ...where,
             amount: { gt: 0 }, // Only expenses
-            NOT: {
-              AND: [
-                {
-                  name: {
-                    contains: "INTERNET PAYMENT - THANK YOU",
-                    mode: "insensitive",
-                  },
-                },
-                { merchantName: null },
-                { category: "LOAN_PAYMENT" },
-              ],
-            },
+            // Transfers and debt paydown aren't discretionary spending.
+            // Mirrors NON_SPEND_CATEGORIES / isCreditCardPayment in
+            // chartUtils.ts — kept as one shared list so the category
+            // strings can't drift out of sync between the two again.
+            NOT: { category: { in: Array.from(NON_SPEND_CATEGORIES) } },
           },
           _count: true,
           _sum: { amount: true },

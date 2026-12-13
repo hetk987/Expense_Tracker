@@ -7,18 +7,17 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardToolbar,
 } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
-import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import CategoryPieChart from "@/components/charts/CategoryPieChart";
+import CategoryDonutChart from "@/components/charts/CategoryDonutChart";
 import CategoryBarChart from "@/components/charts/CategoryBarChart";
 import ChartErrorBoundary from "@/components/charts/ChartErrorBoundary";
 import {
   ChartLoadingSpinner,
-  ChartEmptyOrError,
   ChartErrorFallback,
 } from "@/components/charts/ChartPlaceholder";
 import {
@@ -33,10 +32,8 @@ import {
   PieChart,
   TrendingUp,
   X,
-  Clock,
   AlertTriangle,
   Activity,
-  Check,
 } from "lucide-react";
 import {
   getDashboardData,
@@ -56,7 +53,6 @@ import {
   formatDate,
   getCurrentYearRange,
   getInitialFilters,
-  getTodayDateString,
   toDateString,
 } from "@/lib/utils";
 import {
@@ -76,77 +72,14 @@ import {
 } from "@/components/ui/select";
 import AuthWrapper from "@/components/AuthWrapper";
 import PageHeader from "@/components/ui/page-header";
-import { TransactionSkeleton } from "@/components/ui/skeleton";
+import {
+  TransactionSkeleton,
+  TransactionsPageSkeleton,
+} from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import { useDebounce } from "@/hooks/useDebounce";
-import Image from "next/image";
 import SpendingBarChart from "@/components/charts/SpendingBarChart";
-
-// Chart error boundary is now imported from components
-
-function getCategoryIcon(category: string): string {
-  const categoryLower = category.toLowerCase();
-  if (categoryLower.includes("food") || categoryLower.includes("restaurant"))
-    return "🍽️";
-  if (categoryLower.includes("transport") || categoryLower.includes("travel"))
-    return "🚗";
-  if (categoryLower.includes("shopping") || categoryLower.includes("retail"))
-    return "🛍️";
-  if (categoryLower.includes("entertainment")) return "🎬";
-  if (categoryLower.includes("health") || categoryLower.includes("medical"))
-    return "🏥";
-  if (categoryLower.includes("education")) return "📚";
-  if (categoryLower.includes("loan") || categoryLower.includes("payment"))
-    return "💳";
-  return "💳";
-}
-
-// Enhanced transaction icon component
-const TransactionIcon = ({
-  transaction,
-}: {
-  transaction: PlaidTransaction;
-}) => {
-  const [imageError, setImageError] = useState(false);
-  const [imageLoading, setImageLoading] = useState(true);
-
-  if (!transaction.categoryIcon || imageError) {
-    return (
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xl">
-        {getCategoryIcon(transaction.category)}
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken">
-        {imageLoading && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-          </div>
-        )}
-        <Image
-          src={transaction.categoryIcon}
-          width={44}
-          height={44}
-          alt={`${transaction.category} icon`}
-          className={`rounded-full ${
-            imageLoading ? "opacity-0" : "opacity-100"
-          } transition-opacity`}
-          onLoad={() => setImageLoading(false)}
-          onError={() => {
-            setImageError(true);
-            setImageLoading(false);
-          }}
-        />
-      </div>
-      {transaction.pending && (
-        <div className="absolute -top-1 -right-1 w-4 h-4 bg-warning rounded-full border-2 border-surface shadow-sm"></div>
-      )}
-    </div>
-  );
-};
+import TransactionList from "@/components/transactions/TransactionList";
 
 export default function TransactionsPage() {
   // Core data state
@@ -272,6 +205,38 @@ export default function TransactionsPage() {
     chartData.categoryData.forEach((cat) => uniqueCategories.add(cat.category));
     return Array.from(uniqueCategories).sort();
   }, [availableCategories, chartData.categoryData]);
+
+  /**
+   * What is currently narrowing the list. Collapsing the filter panel must not
+   * hide what is applied, so these render as chips beneath the toolbar and the
+   * count rides on the Filters button.
+   */
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: string; label: string; color?: string }[] = [];
+    if (filters.search)
+      chips.push({ key: "search", label: `\u201c${filters.search}\u201d` });
+    if (filters.startDate)
+      chips.push({
+        key: "from",
+        label: `From ${formatDate(filters.startDate)}`,
+      });
+    if (filters.endDate)
+      chips.push({ key: "to", label: `To ${formatDate(filters.endDate)}` });
+    if (filters.category)
+      chips.push({ key: "category", label: filters.category });
+    if (filters.status && filters.status !== "all")
+      chips.push({ key: "status", label: filters.status });
+    filters.accountIds?.forEach((id) => {
+      const account = accounts.find((a) => a.id === id);
+      if (!account) return;
+      chips.push({
+        key: `account-${id}`,
+        label: `${account.name}${account.mask ? ` \u2022\u2022\u2022\u2022${account.mask}` : ""}`,
+        color: getAccountColor(account),
+      });
+    });
+    return chips;
+  }, [filters, accounts]);
 
   // Update filters and pending filters when search term changes
   useEffect(() => {
@@ -594,7 +559,7 @@ export default function TransactionsPage() {
             description="Manage and analyze your spending"
           />
           <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20">
-            <TransactionSkeleton />
+            <TransactionsPageSkeleton />
           </div>
         </div>
       </AuthWrapper>
@@ -658,120 +623,116 @@ export default function TransactionsPage() {
             ))}
           </div>
 
-          {/* Enhanced Search and Filters - Shared between tabs */}
-          <Card className="p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-display text-lg text-ink">Filters</h3>
-                <p className="text-sm text-ink-subtle">
-                  Filter data to analyze specific time periods and categories
-                </p>
+          {/* Toolbar. This was a full Card with its own heading, description
+              and permanently-expanded control grid — roughly 200px of chrome
+              above the first transaction. */}
+          <div className="mb-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+                <Input
+                  placeholder="Search transactions, merchants, or categories..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9 pr-9"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm("")}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowFilters(!showFilters)}
-                  className="gap-2"
-                >
-                  <Filter className="h-4 w-4" />
-                  {showFilters ? "Hide" : "Show"} Advanced
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                onClick={() => setShowFilters(!showFilters)}
+                aria-expanded={showFilters}
+                className="shrink-0 gap-2"
+              >
+                <Filter className="h-4 w-4" />
+                Filters
+                {activeFilterChips.length > 0 && (
+                  <span className="tabular rounded-full bg-primary-tint px-1.5 text-[11px] font-medium text-primary-ink">
+                    {activeFilterChips.length}
+                  </span>
+                )}
+              </Button>
             </div>
 
-            {/* Search Bar */}
-            <div className="relative flex-1 mb-4">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-ink-subtle" />
-              <Input
-                placeholder="Search transactions, merchants, or categories..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 pr-10 rounded-lg"
-              />
-              {searchTerm && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-2 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
-                  onClick={() => setSearchTerm("")}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-
-            {/* Advanced Filters */}
             {showFilters && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {/* Start Date Input */}
-                  <Input
-                    type="date"
-                    placeholder="Start Date"
-                    value={pendingFilters.startDate?.split("T")[0] || ""}
-                    onChange={(e) =>
-                      handlePendingFilterChange("startDate", e.target.value)
-                    }
-                    className="rounded-lg"
-                  />
-
-                  {/* End Date Input */}
-                  <Input
-                    type="date"
-                    placeholder="End Date"
-                    value={pendingFilters.endDate?.split("T")[0] || ""}
-                    onChange={(e) =>
-                      handlePendingFilterChange("endDate", e.target.value)
-                    }
-                    className="rounded-lg"
-                  />
-
-                  {/* Category Filter */}
-                  <Select
-                    value={pendingFilters.category || "all"}
-                    onValueChange={(value) =>
-                      handlePendingFilterChange(
-                        "category",
-                        value === "all" ? "" : value,
-                      )
-                    }
-                  >
-                    <SelectTrigger className="rounded-lg">
-                      <SelectValue placeholder="Category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      {categoryOptions.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {category}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  {/* Status Filter */}
-                  <Select
-                    value={pendingFilters.status || "all"}
-                    onValueChange={(value) =>
-                      handlePendingFilterChange("status", value)
-                    }
-                  >
-                    <SelectTrigger className="rounded-lg">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="completed">Completed</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
-                    </SelectContent>
-                  </Select>
+              <Card className="space-y-4 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1">
+                    <label className="eyebrow">From</label>
+                    <Input
+                      type="date"
+                      value={pendingFilters.startDate?.split("T")[0] || ""}
+                      onChange={(e) =>
+                        handlePendingFilterChange("startDate", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="eyebrow">To</label>
+                    <Input
+                      type="date"
+                      value={pendingFilters.endDate?.split("T")[0] || ""}
+                      onChange={(e) =>
+                        handlePendingFilterChange("endDate", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="eyebrow">Category</label>
+                    <Select
+                      value={pendingFilters.category || "all"}
+                      onValueChange={(value) =>
+                        handlePendingFilterChange(
+                          "category",
+                          value === "all" ? "" : value,
+                        )
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All categories</SelectItem>
+                        {categoryOptions.map((category) => (
+                          <SelectItem key={category} value={category}>
+                            {category}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="eyebrow">Status</label>
+                    <Select
+                      value={pendingFilters.status || "all"}
+                      onValueChange={(value) =>
+                        handlePendingFilterChange("status", value)
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All status</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
-                {/* Card / Account Filter */}
                 {accounts.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-ink-muted">Cards</p>
+                    <p className="eyebrow">Cards</p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -801,13 +762,15 @@ export default function TransactionsPage() {
                             onClick={() => togglePendingAccountId(account.id)}
                           >
                             <span
-                              className="inline-block w-2 h-2 rounded-full mr-1.5"
+                              className="mr-1.5 inline-block h-2 w-2 rounded-full"
                               style={{
                                 backgroundColor: getAccountColor(account),
                               }}
                             />
                             {account.name}
-                            {account.mask ? ` ••••${account.mask}` : ""}
+                            {account.mask
+                              ? ` \u2022\u2022\u2022\u2022${account.mask}`
+                              : ""}
                           </Button>
                         );
                       })}
@@ -815,105 +778,41 @@ export default function TransactionsPage() {
                   </div>
                 )}
 
-                {/* Apply Filters Button */}
-                <div className="flex justify-end pb-2">
-                  <Button
-                    onClick={applyFilters}
-                    className="gap-2 bg-primary-ink hover:bg-primary-ink text-surface"
-                  >
-                    <Filter className="h-4 w-4" />
-                    Apply Filters
+                <div className="flex justify-end gap-2 border-t border-border pt-3">
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    Reset
+                  </Button>
+                  <Button size="sm" onClick={applyFilters}>
+                    Apply filters
                   </Button>
                 </div>
-              </div>
+              </Card>
             )}
 
-            {/* Active Filters Display */}
-            {(filters.startDate ||
-              filters.endDate ||
-              filters.category ||
-              filters.status ||
-              filters.search ||
-              (filters.accountIds && filters.accountIds.length > 0)) && (
-              <div className="flex items-center gap-2 pt-4 border-t border-border">
-                <span className="text-sm font-medium text-ink-muted">
-                  Active Filters:
-                </span>
-                {filters.search && (
-                  <Badge
-                    variant="secondary"
-                    className="text-xs bg-surface-sunken text-ink-muted"
-                  >
-                    Search: {filters.search}
+            {activeFilterChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeFilterChips.map((chip) => (
+                  <Badge key={chip.key} variant="secondary">
+                    {chip.color && (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: chip.color }}
+                      />
+                    )}
+                    {chip.label}
                   </Badge>
-                )}
-                {filters.startDate && (
-                  <Badge
-                    variant="secondary"
-                    className="text-xs bg-surface-sunken text-ink-muted"
-                  >
-                    From: {formatDate(filters.startDate)}
-                  </Badge>
-                )}
-                {filters.endDate && (
-                  <Badge
-                    variant="secondary"
-                    className="text-xs bg-surface-sunken text-ink-muted"
-                  >
-                    To: {formatDate(filters.endDate)}
-                  </Badge>
-                )}
-                {filters.category && (
-                  <Badge
-                    variant="secondary"
-                    className="text-xs bg-surface-sunken text-ink-muted"
-                  >
-                    Category: {filters.category}
-                  </Badge>
-                )}
-                {filters.status && filters.status !== "all" && (
-                  <Badge
-                    variant="secondary"
-                    className="text-xs bg-surface-sunken text-ink-muted"
-                  >
-                    Status: {filters.status}
-                  </Badge>
-                )}
-                {filters.accountIds && filters.accountIds.length > 0 && (
-                  <>
-                    {filters.accountIds.map((id) => {
-                      const account = accounts.find((a) => a.id === id);
-                      if (!account) return null;
-                      return (
-                        <Badge
-                          key={id}
-                          variant="secondary"
-                          className="text-xs bg-surface-sunken text-ink-muted"
-                        >
-                          <span
-                            className="inline-block w-2 h-2 rounded-full mr-1.5"
-                            style={{
-                              backgroundColor: getAccountColor(account),
-                            }}
-                          />
-                          Card: {account.name}
-                          {account.mask ? ` ••••${account.mask}` : ""}
-                        </Badge>
-                      );
-                    })}
-                  </>
-                )}
+                ))}
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={clearFilters}
-                  className="text-xs h-6 px-2 text-ink-muted hover:text-ink"
+                  className="h-6 px-2 text-xs"
                 >
-                  Clear All
+                  Clear all
                 </Button>
               </div>
             )}
-          </Card>
+          </div>
 
           {/* Tabbed Interface */}
           <Tabs
@@ -921,18 +820,12 @@ export default function TransactionsPage() {
             onValueChange={setActiveTab}
             className="w-full"
           >
-            <TabsList className="grid w-full h-full grid-cols-2 mb-6 rounded-lg shadow-sm border border-border">
-              <TabsTrigger
-                value="transactions"
-                className="flex w-full h-full items-center rounded-lg justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-primary-ink data-[state=active]:shadow-sm"
-              >
+            <TabsList className="mb-5 grid w-full grid-cols-2">
+              <TabsTrigger value="transactions">
                 <CreditCard className="h-4 w-4" />
                 Transactions
               </TabsTrigger>
-              <TabsTrigger
-                value="analytics"
-                className="flex w-full h-full items-center rounded-lg justify-center gap-2 font-medium transition-all duration-200 text-ink-muted hover:text-ink data-[state=active]: data-[state=active]: data-[state=active]: data-[state=active]:text-positive-ink data-[state=active]:shadow-sm"
-              >
+              <TabsTrigger value="analytics">
                 <BarChart3 className="h-4 w-4" />
                 Analytics
               </TabsTrigger>
@@ -940,51 +833,44 @@ export default function TransactionsPage() {
 
             {/* Transactions Tab */}
             <TabsContent value="transactions" className="space-y-6">
-              {/* Transactions List */}
               <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-ink">
-                        Transaction History
-                      </CardTitle>
-                      <CardDescription className="text-ink-muted">
-                        {transactions.length} of {pagination.total} transactions
-                      </CardDescription>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Select
-                        value={String(filters.limit)}
-                        onValueChange={(value) => {
-                          const limit = parseInt(value);
-                          setFilters((prev) => ({
-                            ...prev,
-                            limit,
-                            offset: 0,
-                          }));
-                          setPendingFilters((prev) => ({
-                            ...prev,
-                            limit,
-                            offset: 0,
-                          }));
-                        }}
-                      >
-                        <SelectTrigger className="w-32 rounded-lg">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="25">25 per page</SelectItem>
-                          <SelectItem value="50">50 per page</SelectItem>
-                          <SelectItem value="100">100 per page</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                <CardHeader
+                  action={
+                    <Select
+                      value={String(filters.limit)}
+                      onValueChange={(value) => {
+                        const limit = parseInt(value);
+                        setFilters((prev) => ({ ...prev, limit, offset: 0 }));
+                        setPendingFilters((prev) => ({
+                          ...prev,
+                          limit,
+                          offset: 0,
+                        }));
+                      }}
+                    >
+                      <SelectTrigger className="w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="25">25 per page</SelectItem>
+                        <SelectItem value="50">50 per page</SelectItem>
+                        <SelectItem value="100">100 per page</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  }
+                >
+                  <CardTitle>Transaction history</CardTitle>
+                  <CardDescription>
+                    {transactions.length} of {pagination.total} transactions
+                  </CardDescription>
                 </CardHeader>
-                <CardContent>
-                  {loading ? (
+
+                {loading ? (
+                  <CardContent>
                     <TransactionSkeleton />
-                  ) : transactions.length === 0 ? (
+                  </CardContent>
+                ) : transactions.length === 0 ? (
+                  <CardContent>
                     <EmptyState
                       icon={CreditCard}
                       title="No transactions found"
@@ -1002,128 +888,57 @@ export default function TransactionsPage() {
                         onClick: clearFilters,
                       }}
                     />
-                  ) : (
-                    <div className="space-y-4">
-                      {transactions.map((transaction, index) => (
-                        <div
-                          key={transaction.id}
-                          className="group relative cursor-pointer rounded-2xl border border-border bg-surface p-6 transition-colors hover:border-border-strong animate-slide-up"
-                          style={{
-                            // Capped: at 0.05s per row a 100-row page left the
-                            // last item arriving five seconds late.
-                            animationDelay: `${Math.min(index, 8) * 0.03}s`,
-                            borderLeftColor: getAccountColor(
-                              transaction.account,
-                            ),
-                            borderLeftWidth: 4,
-                          }}
-                          onClick={() => handleOpenEditModal(transaction)}
-                        >
-                          <div className="flex items-stretch justify-between">
-                            <div className="flex gap-4 flex-row">
-                              <TransactionIcon transaction={transaction} />
+                  </CardContent>
+                ) : (
+                  <TransactionList
+                    className="pb-1.5"
+                    transactions={transactions}
+                    onSelect={handleOpenEditModal}
+                  />
+                )}
 
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <h3 className="font-semibold text-ink truncate">
-                                    {transaction.name}
-                                  </h3>
-                                  {transaction.pending && (
-                                    <Badge
-                                      variant="outline"
-                                      className="text-xs bg-warning-tint text-warning-ink border-warning"
-                                    >
-                                      <Clock className="h-3 w-3 mr-1" />
-                                      Pending
-                                    </Badge>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-4 text-sm text-ink-subtle">
-                                  <span>{formatDate(transaction.date)}</span>
-                                  <span>•</span>
-                                  <span>{transaction.account?.name}</span>
-                                </div>
-
-                                {transaction.merchantName && (
-                                  <p className="text-sm text-ink-subtle mt-1">
-                                    {transaction.merchantName}
-                                  </p>
-                                )}
-
-                                <div className="flex gap-2 mt-3">
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-xs bg-surface-sunken text-ink-muted"
-                                  >
-                                    {transaction.category}
-                                  </Badge>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="text-right flex flex-col justify-center">
-                              <div
-                                className={`font-display text-xl ${
-                                  transaction.amount > 0
-                                    ? "text-negative-ink"
-                                    : "text-positive-ink"
-                                }`}
-                              >
-                                {transaction.amount > 0 ? "-" : "+"}
-                                {formatCurrency(Math.abs(transaction.amount))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                {pagination.total > pageSize && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+                    <div className="text-sm text-ink-subtle">
+                      Showing {(currentPage - 1) * pageSize + 1} to{" "}
+                      {Math.min(currentPage * pageSize, pagination.total)} of{" "}
+                      {pagination.total}
                     </div>
-                  )}
-
-                  {/* Enhanced Pagination */}
-                  {pagination.total > pageSize && (
-                    <div className="flex items-center justify-between mt-6 pt-6 border-t border-border">
-                      <div className="text-sm text-ink-subtle">
-                        Showing {(currentPage - 1) * pageSize + 1} to{" "}
-                        {Math.min(currentPage * pageSize, pagination.total)} of{" "}
-                        {pagination.total} transactions
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            handlePageChange(
-                              Math.max(0, (filters.offset || 0) - pageSize),
-                            )
-                          }
-                          disabled={(filters.offset || 0) === 0}
-                          className="rounded-lg gap-2"
-                        >
-                          <ChevronLeft className="h-4 w-4" />
-                          Previous
-                        </Button>
-                        <span className="text-sm text-ink-muted px-3">
-                          Page {currentPage} of {totalPages}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            handlePageChange((filters.offset || 0) + pageSize)
-                          }
-                          disabled={
-                            (filters.offset || 0) + pageSize >= pagination.total
-                          }
-                          className="rounded-lg gap-2"
-                        >
-                          Next
-                          <ChevronRight className="h-4 w-4" />
-                        </Button>
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          handlePageChange(
+                            Math.max(0, (filters.offset || 0) - pageSize),
+                          )
+                        }
+                        disabled={(filters.offset || 0) === 0}
+                        className="gap-2"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        Previous
+                      </Button>
+                      <span className="px-3 text-sm text-ink-muted">
+                        Page {currentPage} of {totalPages}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          handlePageChange((filters.offset || 0) + pageSize)
+                        }
+                        disabled={
+                          (filters.offset || 0) + pageSize >= pagination.total
+                        }
+                        className="gap-2"
+                      >
+                        Next
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
                     </div>
-                  )}
-                </CardContent>
+                  </div>
+                )}
               </Card>
             </TabsContent>
 
@@ -1153,121 +968,105 @@ export default function TransactionsPage() {
                   </Card>
                 }
               >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card className="p-6">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-display text-lg text-ink">
-                        Spending Trends
-                      </h3>
-                    </div>
-                    <div className="h-64">
+                {/* Trend runs full width: it is a time axis, and halving its
+                    width halved the number of buckets that could be read. */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Spending trends</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-60">
                       {chartLoading ? (
                         <ChartLoadingSpinner />
-                      ) : chartData.timeSeriesData.length > 0 ? (
-                        <ChartErrorBoundary fallback={<ChartErrorFallback />}>
-                          <SpendingBarChart
-                            data={chartData.timeSeriesData}
-                            title=""
-                          />
-                        </ChartErrorBoundary>
                       ) : (
-                        <ChartEmptyOrError
-                          type="empty"
-                          message="No trend data available"
-                          subMessage="Sync transactions to see spending trends"
-                          icon={TrendingUp}
-                        />
+                        <ChartErrorBoundary fallback={<ChartErrorFallback />}>
+                          <SpendingBarChart data={chartData.timeSeriesData} />
+                        </ChartErrorBoundary>
                       )}
                     </div>
+                  </CardContent>
+                </Card>
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <Card>
+                    <CardHeader
+                      action={
+                        <CardToolbar>
+                          <Button
+                            variant={chartView === "pie" ? "default" : "ghost"}
+                            size="sm"
+                            onClick={() => setChartView("pie")}
+                            aria-label="Donut view"
+                            aria-pressed={chartView === "pie"}
+                          >
+                            <PieChart className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant={chartView === "bar" ? "default" : "ghost"}
+                            size="sm"
+                            onClick={() => setChartView("bar")}
+                            aria-label="Bar view"
+                            aria-pressed={chartView === "bar"}
+                          >
+                            <BarChart3 className="h-4 w-4" />
+                          </Button>
+                        </CardToolbar>
+                      }
+                    >
+                      <CardTitle className="text-lg">Top categories</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-60">
+                        {chartLoading ? (
+                          <ChartLoadingSpinner />
+                        ) : (
+                          <ChartErrorBoundary fallback={<ChartErrorFallback />}>
+                            {chartView === "pie" ? (
+                              <CategoryDonutChart
+                                data={chartData.categoryData}
+                                totalLabel="spent"
+                              />
+                            ) : (
+                              <CategoryBarChart data={chartData.categoryData} />
+                            )}
+                          </ChartErrorBoundary>
+                        )}
+                      </div>
+                    </CardContent>
                   </Card>
 
-                  <Card className="p-6">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-display text-lg text-ink">
-                        Top Categories
-                      </h3>
-                      <div className="flex gap-2 bg-surface-sunken rounded-lg p-1">
-                        <Button
-                          variant={chartView === "pie" ? "default" : "ghost"}
-                          size="sm"
-                          onClick={() => setChartView("pie")}
-                          className="rounded-lg"
-                        >
-                          <PieChart className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant={chartView === "bar" ? "default" : "ghost"}
-                          size="sm"
-                          onClick={() => setChartView("bar")}
-                          className="rounded-lg"
-                        >
-                          <BarChart3 className="h-4 w-4" />
-                        </Button>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg">
+                        Spending by card
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-60">
+                        {chartLoading ? (
+                          <ChartLoadingSpinner />
+                        ) : (
+                          <ChartErrorBoundary fallback={<ChartErrorFallback />}>
+                            <CategoryDonutChart
+                              totalLabel="spent"
+                              data={chartData.accountData.map((item) => ({
+                                category: item.accountName,
+                                amount: item.amount,
+                                count: item.count,
+                                percentage: item.percentage,
+                              }))}
+                              colors={chartData.accountData.map((item) =>
+                                getAccountColor(
+                                  accounts.find((a) => a.id === item.accountId),
+                                ),
+                              )}
+                            />
+                          </ChartErrorBoundary>
+                        )}
                       </div>
-                    </div>
-                    <div className="h-64">
-                      {chartLoading ? (
-                        <ChartLoadingSpinner />
-                      ) : chartData.categoryData.length > 0 ? (
-                        <ChartErrorBoundary fallback={<ChartErrorFallback />}>
-                          {chartView === "pie" ? (
-                            <CategoryPieChart
-                              data={chartData.categoryData}
-                              title=""
-                            />
-                          ) : (
-                            <CategoryBarChart
-                              data={chartData.categoryData}
-                              title=""
-                            />
-                          )}
-                        </ChartErrorBoundary>
-                      ) : (
-                        <ChartEmptyOrError
-                          type="empty"
-                          message="No category data available"
-                          subMessage="Sync transactions to see category breakdown"
-                          icon={BarChart3}
-                        />
-                      )}
-                    </div>
+                    </CardContent>
                   </Card>
                 </div>
-
-                <Card className="p-6 mt-6">
-                  <h3 className="font-display text-lg text-ink mb-4">
-                    Spending by Card
-                  </h3>
-                  <div className="h-64">
-                    {chartLoading ? (
-                      <ChartLoadingSpinner />
-                    ) : chartData.accountData.length > 0 ? (
-                      <ChartErrorBoundary fallback={<ChartErrorFallback />}>
-                        <CategoryPieChart
-                          data={chartData.accountData.map((item) => ({
-                            category: item.accountName,
-                            amount: item.amount,
-                            count: item.count,
-                            percentage: item.percentage,
-                          }))}
-                          title=""
-                          colors={chartData.accountData.map((item) =>
-                            getAccountColor(
-                              accounts.find((a) => a.id === item.accountId),
-                            ),
-                          )}
-                        />
-                      </ChartErrorBoundary>
-                    ) : (
-                      <ChartEmptyOrError
-                        type="empty"
-                        message="No card data available"
-                        subMessage="Sync transactions to see spending by card"
-                        icon={CreditCard}
-                      />
-                    )}
-                  </div>
-                </Card>
               </ChartErrorBoundary>
             </TabsContent>
           </Tabs>

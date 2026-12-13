@@ -10,6 +10,7 @@ import {
   resendAlertEmail,
 } from "@/app/actions";
 import { formatCurrency } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { useUser } from "@clerk/nextjs";
 import {
   AlertTriangle,
@@ -258,10 +259,10 @@ export default function BudgetAlertPanel({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             onClick={checkAlerts}
             disabled={refreshing || !userEmail}
-            className="flex items-center gap-2 px-3 py-2 bg-primary-ink text-surface rounded-lg hover:bg-primary-ink disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+            size="sm"
           >
             {refreshing ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -269,11 +270,12 @@ export default function BudgetAlertPanel({
               <AlertTriangle className="w-4 h-4" />
             )}
             Check & Send Alerts
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={sendWeeklySummaryHandler}
             disabled={emailTesting || !userEmail}
-            className="flex items-center gap-2 px-3 py-2 bg-positive text-surface rounded-lg hover:bg-positive disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+            variant="outline"
+            size="sm"
           >
             {emailTesting ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -281,7 +283,7 @@ export default function BudgetAlertPanel({
               <Mail className="w-4 h-4" />
             )}
             Send Weekly Summary
-          </button>
+          </Button>
         </div>
       </div>
 

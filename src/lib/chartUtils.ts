@@ -1,14 +1,45 @@
 import { PlaidTransaction, CategoryData, TimeSeriesData } from "@/types";
+import { OTHER_LABEL } from "@/lib/chartConfig";
 import {
   format,
   parseISO,
   startOfDay,
   endOfDay,
+  startOfWeek,
+  startOfMonth,
   eachDayOfInterval,
+  eachWeekOfInterval,
+  eachMonthOfInterval,
+  differenceInCalendarDays,
 } from "date-fns";
 
 /**
- * Gets credit card payments that are being filtered out (for debugging/transparency)
+ * Plaid's personal_finance_category.primary value for paying down debt
+ * already owed — not a purchase, so it doesn't belong in a "spent this
+ * period" figure.
+ *
+ * Deliberately plural: Plaid's real taxonomy value is "LOAN_PAYMENTS", and an
+ * earlier version of this filter checked the singular "LOAN_PAYMENT", which
+ * never matched anything.
+ *
+ * This exists alongside the amount > 0 ("charge, not payment") sign
+ * convention used everywhere else in this file, for a case sign alone
+ * doesn't cover: on a credit card, a positive amount is a charge and a
+ * negative one is a payment applied to the balance, so payments are already
+ * excluded there by sign. But the debit that *funds* that payment — money
+ * leaving checking to pay the card bill — is itself a positive, "charge-like"
+ * transaction on the checking account, and Plaid tags it LOAN_PAYMENTS too.
+ * Category is the only signal that catches that side of it.
+ *
+ * TRANSFER_IN / TRANSFER_OUT are deliberately NOT here: those can be
+ * legitimate refunds or other money movement worth keeping visible, and the
+ * sign convention already governs whether they count as a charge.
+ */
+export const NON_SPEND_CATEGORIES = new Set(["LOAN_PAYMENTS"]);
+
+/**
+ * Gets transfer/loan-payment transactions that are being filtered out (for
+ * debugging/transparency).
  */
 export function getCreditCardPayments(
   transactions: PlaidTransaction[],
@@ -16,28 +47,10 @@ export function getCreditCardPayments(
   return transactions.filter((transaction) => isCreditCardPayment(transaction));
 }
 
-/**
- * Enhanced function to identify credit card payments with more comprehensive patterns
- */
+/** A transfer or debt paydown — see NON_SPEND_CATEGORIES. */
 export function isCreditCardPayment(transaction: PlaidTransaction): boolean {
-  // Simple and precise filtering: only filter out specific credit card payment patterns
-  const name = transaction.name.toUpperCase();
-  const merchantName = transaction.merchantName;
   const category = transaction.category?.toUpperCase();
-
-  // Filter out transactions that match the specific pattern:
-  // 1. Name contains "INTERNET PAYMENT - THANK YOU"
-  // 2. No merchant name (null, undefined, or empty string)
-  // 3. Category is "LOAN_PAYMENT"
-  if (
-    name.includes("INTERNET PAYMENT - THANK YOU") &&
-    (!merchantName || merchantName.trim() === "") &&
-    category === "LOAN_PAYMENT"
-  ) {
-    return true;
-  }
-
-  return false;
+  return !!category && NON_SPEND_CATEGORIES.has(category);
 }
 
 /**
@@ -60,16 +73,8 @@ function isPartialCreditCardPayment(transaction: {
   merchantName?: string | null;
   category?: string;
 }): boolean {
-  const name = transaction.name.toUpperCase();
-  const merchantName = transaction.merchantName;
   const category = transaction.category?.toUpperCase();
-
-  // Use the same logic as isCreditCardPayment
-  return (
-    name.includes("INTERNET PAYMENT - THANK YOU") &&
-    (!merchantName || merchantName.trim() === "") &&
-    category === "LOAN_PAYMENT"
-  );
+  return !!category && NON_SPEND_CATEGORIES.has(category);
 }
 
 /**
@@ -130,49 +135,96 @@ export function processCategoryData(
   return categoryData;
 }
 
+export type TimeBucket = "day" | "week" | "month";
+
+/**
+ * Granularity follows the span. A year of daily points is ~365 bars in a 260px
+ * card — a solid block, not a trend — so wide ranges roll up.
+ */
+export function bucketForRange(start: Date, end: Date): TimeBucket {
+  const days = differenceInCalendarDays(end, start) + 1;
+  if (days <= 45) return "day";
+  if (days <= 400) return "week";
+  return "month";
+}
+
+const BUCKET_START: Record<TimeBucket, (d: Date) => Date> = {
+  day: startOfDay,
+  week: (d) => startOfWeek(d),
+  month: startOfMonth,
+};
+
+const BUCKET_LABEL: Record<TimeBucket, string> = {
+  day: "MMM d",
+  week: "MMM d",
+  month: "MMM yyyy",
+};
+
 export function processTimeSeriesData(
   transactions: PlaidTransaction[],
   startDate: string,
   endDate: string,
 ): TimeSeriesData[] {
-  const dateMap = new Map<string, { amount: number; count: number }>();
+  const start = startOfDay(parseISO(startDate));
 
-  // Initialize all dates in range with zero values
-  const start = parseISO(startDate);
-  const end = parseISO(endDate);
-  const dateRange = eachDayOfInterval({ start, end });
+  // Future days hold no data by definition. The dashboard asks for the calendar
+  // year, so an un-clamped end date padded the right third of the chart with
+  // guaranteed-zero days.
+  const today = endOfDay(new Date());
+  const requestedEnd = endOfDay(parseISO(endDate));
+  const end = requestedEnd > today ? today : requestedEnd;
+  if (end < start) return [];
 
-  dateRange.forEach((date) => {
-    const dateKey = format(date, "yyyy-MM-dd");
-    dateMap.set(dateKey, { amount: 0, count: 0 });
+  const bucket = bucketForRange(start, end);
+  const bucketStart = BUCKET_START[bucket];
+  // Annotated rather than inferred: the three date-fns generics form a union
+  // TypeScript will not treat as callable.
+  const eachBucket: (interval: { start: Date; end: Date }) => Date[] =
+    bucket === "day"
+      ? eachDayOfInterval
+      : bucket === "week"
+        ? eachWeekOfInterval
+        : eachMonthOfInterval;
+
+  // Keyed by ISO date so ordering is lexicographic; the label is only applied
+  // on the way out. The previous version sorted with parseISO() over an
+  // already-formatted "MMM dd" string, which is Invalid Date — that comparator
+  // never ordered anything and only worked by accident of Map insertion order.
+  const buckets = new Map<string, { amount: number; count: number }>();
+  eachBucket({ start, end }).forEach((date) => {
+    buckets.set(format(bucketStart(date), "yyyy-MM-dd"), {
+      amount: 0,
+      count: 0,
+    });
   });
 
-  // Filter out credit card payments before processing
-  const filteredTransactions = filterOutCreditCardPayments(transactions);
+  filterOutCreditCardPayments(transactions).forEach((transaction) => {
+    // Same "amount > 0 is spend" convention processCategoryData uses. Without
+    // this gate, a negative-amount transaction — a refund, a paycheck, a
+    // credit-card payment being applied — got Math.abs()'d into a positive
+    // contribution here, so incoming money still inflated "spent this week."
+    if (transaction.amount <= 0) return;
 
-  // Process transactions
-  filteredTransactions.forEach((transaction) => {
-    const dateKey = format(parseISO(transaction.date), "yyyy-MM-dd");
-    const current = dateMap.get(dateKey);
+    const date = parseISO(transaction.date);
+    if (date < start || date > end) return;
 
-    if (current) {
-      dateMap.set(dateKey, {
-        amount: current.amount + Math.abs(transaction.amount),
-        count: current.count + 1,
-      });
-    }
+    const key = format(bucketStart(date), "yyyy-MM-dd");
+    const current = buckets.get(key);
+    if (!current) return;
+
+    buckets.set(key, {
+      amount: current.amount + transaction.amount,
+      count: current.count + 1,
+    });
   });
 
-  // Convert to array and sort by date
-  const timeSeriesData: TimeSeriesData[] = Array.from(dateMap.entries())
-    .map(([date, { amount, count }]) => ({
-      date: format(parseISO(date), "MMM dd"),
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, { amount, count }]) => ({
+      date: format(parseISO(key), BUCKET_LABEL[bucket]),
       amount,
       count,
-    }))
-    .sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-
-  return timeSeriesData;
+    }));
 }
 
 export function getTopSpendingCategories(
@@ -303,4 +355,59 @@ export function processAccountData(
       };
     })
     .sort((a, b) => b.amount - a.amount);
+}
+
+export interface CollapseTailOptions {
+  /** Hard cap on individually named slices before the rest folds in. */
+  max?: number;
+  /** Share of total below which a slice folds in, even under the cap. */
+  minPercent?: number;
+}
+
+/**
+ * Folds a long tail of small categories into a single "Other" bucket and
+ * recomputes shares.
+ *
+ * A pie of every category a real account produces is a dozen sub-1% slivers
+ * that are unreadable no matter how the arcs are stroked. Capping the slice
+ * count is the actual fix; the arc styling only stops the borders from eating
+ * what is left.
+ */
+export function collapseTail(
+  data: CategoryData[],
+  { max = 6, minPercent = 2 }: CollapseTailOptions = {},
+): CategoryData[] {
+  if (data.length === 0) return data;
+
+  const sorted = [...data].sort((a, b) => b.amount - a.amount);
+  const total = sorted.reduce((sum, item) => sum + item.amount, 0);
+  if (total <= 0) return sorted;
+
+  const share = (amount: number) => (amount / total) * 100;
+  const withShare = (item: CategoryData): CategoryData => ({
+    ...item,
+    percentage: share(item.amount),
+  });
+
+  const kept: CategoryData[] = [];
+  const folded: CategoryData[] = [];
+  sorted.forEach((item, index) => {
+    if (index < max && share(item.amount) >= minPercent) kept.push(item);
+    else folded.push(item);
+  });
+
+  // Renaming one category to "Other" hides its name for no gain — it is a
+  // single slice either way, and the legend spells out its amount regardless.
+  if (folded.length <= 1) return sorted.map(withShare);
+
+  const amount = folded.reduce((sum, item) => sum + item.amount, 0);
+  return [
+    ...kept.map(withShare),
+    {
+      category: OTHER_LABEL,
+      amount,
+      count: folded.reduce((sum, item) => sum + item.count, 0),
+      percentage: share(amount),
+    },
+  ];
 }
