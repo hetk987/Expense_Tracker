@@ -3,6 +3,7 @@ import {
   Products,
   CountryCode,
   TransactionsUpdateStatus,
+  type AccountBase,
   type LinkTokenCreateRequest,
   type RemovedTransaction,
   type Transaction as PlaidApiTransaction,
@@ -639,6 +640,7 @@ export class PlaidService {
       const removed: RemovedTransaction[] = [];
       let nextCursor = cursor ?? undefined;
       let updateStatus: TransactionsUpdateStatus | undefined;
+      let accounts: AccountBase[] = [];
 
       try {
         let hasMore = true;
@@ -654,8 +656,16 @@ export class PlaidService {
           hasMore = data.has_more;
           nextCursor = data.next_cursor;
           updateStatus = data.transactions_update_status;
+          accounts = data.accounts ?? accounts;
         }
-        return { added, modified, removed, nextCursor, updateStatus };
+        return {
+          added,
+          modified,
+          removed,
+          nextCursor,
+          updateStatus,
+          accounts,
+        };
       } catch (error) {
         if (
           plaidErrorCode(error) ===
@@ -713,6 +723,8 @@ export class PlaidService {
         return result;
       }
 
+      await this.refreshAccountDetails(updates.accounts);
+
       const applied = await this.applySyncUpdates(updates, accountMap);
       Object.assign(result, applied);
 
@@ -766,6 +778,32 @@ export class PlaidService {
     }
 
     return result;
+  }
+
+  /**
+   * /transactions/sync returns the Item's accounts on every call. Use them to
+   * keep the card's product name current — free, and it covers accounts whose
+   * Item couldn't be read during the legacy migration (e.g. a broken login
+   * that was later reconnected).
+   */
+  private static async refreshAccountDetails(accounts: AccountBase[]) {
+    await Promise.all(
+      accounts
+        .filter((a) => a.official_name)
+        .map((a) =>
+          prisma.plaidAccount.updateMany({
+            where: {
+              plaidAccountId: a.account_id,
+              // NULL never equals anything in SQL, so match it explicitly.
+              OR: [
+                { officialName: null },
+                { officialName: { not: a.official_name } },
+              ],
+            },
+            data: { officialName: a.official_name },
+          }),
+        ),
+    );
   }
 
   /**
