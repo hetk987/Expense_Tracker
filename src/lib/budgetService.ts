@@ -1,3 +1,4 @@
+import "server-only";
 import { prisma } from "./prismaClient";
 import { OWNER_ID } from "./owner";
 import {
@@ -9,6 +10,7 @@ import {
   PlaidTransaction,
 } from "@/types";
 import { filterOutCreditCardPaymentsPartial } from "./chartUtils";
+import { ACCOUNT_PUBLIC_SELECT } from "./plaidService";
 import {
   addWeeks,
   addMonths,
@@ -43,7 +45,7 @@ export class BudgetService {
         alertThreshold: budgetData.alertThreshold || 80,
       },
       include: {
-        account: true,
+        account: { select: ACCOUNT_PUBLIC_SELECT },
         alerts: true,
       },
     });
@@ -71,7 +73,7 @@ export class BudgetService {
     const budgets = await prisma.budget.findMany({
       where,
       include: {
-        account: true,
+        account: { select: ACCOUNT_PUBLIC_SELECT },
         alerts: {
           orderBy: { triggeredAt: "desc" },
           take: 5,
@@ -93,7 +95,7 @@ export class BudgetService {
     const budget = await prisma.budget.findFirst({
       where: { id: budgetId, userId: OWNER_ID },
       include: {
-        account: true,
+        account: { select: ACCOUNT_PUBLIC_SELECT },
         alerts: {
           orderBy: { triggeredAt: "desc" },
         },
@@ -200,12 +202,23 @@ export class BudgetService {
     const spent = transactions.reduce((sum, t) => sum + Math.abs(t.amount), 0);
     const remaining = budget.amount - spent;
     const percentage = budget.amount > 0 ? (spent / budget.amount) * 100 : 0;
-    const daysRemaining = differenceInDays(endDate, new Date());
+    const now = new Date();
+    const daysRemaining = differenceInDays(endDate, now);
     const isOverBudget = spent > budget.amount;
-    const projectedSpend = transactions.reduce(
-      (sum, t) => sum + Math.abs(t.amount),
-      0,
+
+    // Straight-line projection to the end of the period. At least one day
+    // counts as elapsed so a charge on day one doesn't project to infinity.
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const periodDays = Math.max(
+      1,
+      Math.round((endDate.getTime() - startDate.getTime()) / DAY_MS),
     );
+    const elapsedDays = Math.min(
+      periodDays,
+      Math.max(1, Math.ceil((now.getTime() - startDate.getTime()) / DAY_MS)),
+    );
+    const projectedSpend =
+      now >= endDate ? spent : (spent / elapsedDays) * periodDays;
 
     return {
       budget,
@@ -278,6 +291,7 @@ export class BudgetService {
     for (const progress of progressList) {
       const budget = progress.budget;
       const percentage = progress.percentage;
+      const { startDate: periodStart } = this.getBudgetPeriodDates(budget);
 
       // Check if we need to create alerts
       let alertType: "WARNING" | "EXCEEDED" | "APPROACHING" | null = null;
@@ -291,14 +305,13 @@ export class BudgetService {
       }
 
       if (alertType) {
-        // Check if we already have a recent alert of this type
+        // One alert of each type per budget period. (This used to dedupe
+        // over 24 hours, so a budget sitting at 75% emailed every day.)
         const recentAlert = await prisma.budgetAlert.findFirst({
           where: {
             budgetId: budget.id,
             alertType,
-            triggeredAt: {
-              gte: new Date(Date.now() - 24 * 60 * 60 * 1000), // Last 24 hours
-            },
+            triggeredAt: { gte: periodStart },
           },
         });
 
@@ -487,8 +500,9 @@ export class BudgetService {
     startDate: Date,
     endDate: Date,
   ): Promise<PlaidTransaction[]> {
-    let where: any = {
-      date: { gte: startDate, lte: endDate },
+    const where: any = {
+      // endDate is the first instant of the next period, so it's exclusive.
+      date: { gte: startDate, lt: endDate },
       amount: { gt: 0 }, // Only expenses
     };
 

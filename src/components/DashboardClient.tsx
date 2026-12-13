@@ -28,14 +28,20 @@ import {
   Activity,
   ArrowRight,
   CheckCircle,
+  AlertCircle,
 } from "lucide-react";
-import { plaidApi } from "@/lib/api";
+import { plaidApi, describeSyncFailures } from "@/lib/api";
 import { PlaidAccount, PlaidTransaction } from "@/types";
-import { formatCurrency, formatDate, getCurrentYearRange } from "@/lib/utils";
+import {
+  ANALYTICS_TRANSACTION_LIMIT,
+  formatCurrency,
+  getCurrentYearRange,
+} from "@/lib/utils";
 import {
   processTimeSeriesData,
   getTopSpendingCategories,
   getAllCategoriesWithCounts,
+  calculateCreditCardMetrics,
 } from "@/lib/chartUtils";
 import CategoryBarChart from "@/components/charts/CategoryBarChart";
 import PageHeader from "@/components/ui/page-header";
@@ -66,6 +72,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   );
   const [loading, setLoading] = useState(!initialData);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [chartView, setChartView] = useState<"pie" | "bar" | "line">("pie");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -74,7 +81,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     try {
       setLoading(true);
       const result = await getDashboardData({
-        limit: 1000,
+        limit: ANALYTICS_TRANSACTION_LIMIT,
         ...getCurrentYearRange(),
       });
       if (result && !("error" in result)) {
@@ -97,10 +104,13 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   const handleSyncTransactions = async () => {
     try {
       setSyncing(true);
-      await plaidApi.syncTransactions();
+      setSyncError(null);
+      const summary = await plaidApi.syncTransactions();
       await loadDashboardData();
+      setSyncError(describeSyncFailures(summary));
     } catch (error) {
       console.error("Error syncing transactions:", error);
+      setSyncError("Sync failed. Please try again.");
     } finally {
       setSyncing(false);
     }
@@ -122,8 +132,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     selectedCategory === "all"
       ? allTransactions.filter((t) => t.amount > 0)
       : allTransactions.filter(
-          (t) =>
-            t.category && t.category.includes(selectedCategory) && t.amount > 0,
+          (t) => t.category === selectedCategory && t.amount > 0,
         );
 
   const timeSeriesData = processTimeSeriesData(
@@ -136,23 +145,14 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     ? getAllCategoriesWithCounts(allTransactions)
     : getTopSpendingCategories(allTransactions);
 
-  const totalSpending = filteredTransactions
-    .filter((t) => t.amount > 0)
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-
-  const averageTransaction =
-    filteredTransactions.length > 0
-      ? totalSpending / filteredTransactions.length
-      : 0;
-
-  const largestTransaction =
-    filteredTransactions.length > 0
-      ? Math.max(
-          ...filteredTransactions
-            .filter((t) => t.amount > 0)
-            .map((t) => Math.abs(t.amount)),
-        )
-      : 0;
+  // Same rules as the charts and the server stats: charges only, with card
+  // and loan payments (LOAN_PAYMENTS) excluded so they aren't counted twice.
+  const {
+    totalSpending,
+    averageTransaction,
+    largestTransaction,
+    transactionCount,
+  } = calculateCreditCardMetrics(filteredTransactions);
 
   if (loading) {
     return (
@@ -192,6 +192,12 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
       />
 
       <Container className="pb-20">
+        {syncError && (
+          <div className="mb-6 rounded-2xl border border-negative bg-negative-tint p-4 text-sm text-negative-ink">
+            {syncError}
+          </div>
+        )}
+
         {/* Scope bar. This was a horizontally-scrolling rail of every category
             sitting above the stats — filter chrome outranking the data it
             filters, and the first thing the page said. */}
@@ -217,7 +223,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               </SelectContent>
             </Select>
             <span className="text-sm text-ink-subtle">
-              {filteredTransactions.length} transactions this year
+              {transactionCount} charges this year
             </span>
             {selectedCategory !== "all" && (
               <Button
@@ -235,7 +241,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
           <StatCard
             label="Total spending"
             value={formatCurrency(totalSpending)}
-            caption={`Across ${filteredTransactions.length} transactions`}
+            caption={`Across ${transactionCount} charges`}
             icon={DollarSign}
             tone="negative"
           />
@@ -416,10 +422,19 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                         </p>
                       </div>
                     </div>
-                    <Badge variant="positive">
-                      <CheckCircle className="h-3 w-3" />
-                      Active
-                    </Badge>
+                    {!account.item || account.item.status === "OK" ? (
+                      <Badge variant="positive">
+                        <CheckCircle className="h-3 w-3" />
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="warning">
+                        <AlertCircle className="h-3 w-3" />
+                        {account.item.status === "LOGIN_REQUIRED"
+                          ? "Reconnect"
+                          : "Sync error"}
+                      </Badge>
+                    )}
                   </div>
                 ))}
               </div>

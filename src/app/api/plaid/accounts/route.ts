@@ -1,7 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { PlaidService } from "@/lib/plaidService";
+import { ownerOnly } from "@/lib/owner";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
+  const unauthorized = await ownerOnly();
+  if (unauthorized) return unauthorized;
+
   try {
     const accounts = await PlaidService.getAccounts();
     return NextResponse.json(accounts);

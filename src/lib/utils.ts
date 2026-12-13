@@ -7,6 +7,13 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
+ * Row cap for views that aggregate a whole date range client-side (dashboard,
+ * analytics tab, compare). The server's default page size is far smaller, so
+ * these callers must pass this explicitly or their totals silently truncate.
+ */
+export const ANALYTICS_TRANSACTION_LIMIT = 10000;
+
+/**
  * Utility function to parse URL search parameters into TransactionFilters
  * Eliminates redundant parameter parsing across API endpoints
  */
@@ -81,6 +88,34 @@ export function createLocalDate(
     // For start dates, use start of day (00:00:00.000)
     return new Date(year, month - 1, day, 0, 0, 0, 0);
   }
+}
+
+/**
+ * Transaction and budget dates are calendar dates stored as UTC midnight
+ * (Plaid's "2026-12-13" → 2026-12-13T00:00:00Z). Database filters therefore
+ * have to bound days in UTC too — local-midnight bounds shift by the server's
+ * offset, so dev (Pacific) and prod (UTC) used to disagree at the edges.
+ * Accepts "YYYY-MM-DD" or a full ISO string (only the date part is used).
+ */
+export function utcDayStart(dateStr: string): Date {
+  return new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`);
+}
+
+/** End of the calendar day in UTC. See utcDayStart. */
+export function utcDayEnd(dateStr: string): Date {
+  return new Date(`${dateStr.slice(0, 10)}T23:59:59.999Z`);
+}
+
+/**
+ * A stored calendar date as "YYYY-MM-DD". Sending the date-only string to the
+ * client (rather than the full UTC ISO timestamp) is what keeps it from
+ * rendering a day early west of UTC: createLocalDate and date-fns parseISO both
+ * read a bare date as a local calendar day.
+ */
+export function toDateOnly(date: Date | string): string {
+  return typeof date === "string"
+    ? date.slice(0, 10)
+    : date.toISOString().slice(0, 10);
 }
 
 /**

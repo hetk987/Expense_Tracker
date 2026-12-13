@@ -40,7 +40,8 @@ import {
   updateTransactionAction,
   deleteTransactionAction,
 } from "@/app/actions";
-import { plaidApi } from "@/lib/api";
+import { plaidApi, describeSyncFailures } from "@/lib/api";
+import ConfirmationModal from "@/components/ui/confirmation-modal";
 import {
   PlaidTransaction,
   PlaidAccount,
@@ -49,6 +50,7 @@ import {
   UpdateTransactionPayload,
 } from "@/types";
 import {
+  ANALYTICS_TRANSACTION_LIMIT,
   formatCurrency,
   formatDate,
   getCurrentYearRange,
@@ -141,6 +143,7 @@ export default function TransactionsPage() {
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Debounced search term
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -329,8 +332,9 @@ export default function TransactionsPage() {
       // Create filters for all transactions (no limit/offset)
       const allTransactionsFilters: TransactionFilters = {
         ...filters,
-        limit: undefined, // Remove limit to get all transactions
-        offset: undefined, // Remove offset
+        // The server's default page size would silently truncate analytics.
+        limit: ANALYTICS_TRANSACTION_LIMIT,
+        offset: 0,
       };
 
       const result = await getDashboardData(allTransactionsFilters);
@@ -386,8 +390,10 @@ export default function TransactionsPage() {
       setError(null);
       setSyncing(true);
       setChartLoading(true);
-      await plaidApi.syncTransactions();
+      const summary = await plaidApi.syncTransactions();
       await loadData();
+      const failure = describeSyncFailures(summary);
+      if (failure) setError(failure);
     } catch (error) {
       console.error("Error syncing transactions:", error);
       setError(
@@ -1300,7 +1306,7 @@ export default function TransactionsPage() {
                   <Button
                     variant="destructive"
                     size="sm"
-                    onClick={handleDeleteTransaction}
+                    onClick={() => setConfirmDeleteOpen(true)}
                     disabled={isSavingEdit || isDeleting}
                   >
                     {isDeleting ? "Deleting..." : "Delete"}
@@ -1319,12 +1325,15 @@ export default function TransactionsPage() {
                       handleSaveTransaction({
                         amount: editingTransaction.amount,
                         name: editingTransaction.name,
-                        merchantName: editingTransaction.merchantName,
+                        merchantName:
+                          editingTransaction.merchantName ?? undefined,
                         category: editingTransaction.category,
                         date: editingTransaction.date,
                         pending: editingTransaction.pending,
-                        paymentChannel: editingTransaction.paymentChannel,
-                        transactionType: editingTransaction.transactionType,
+                        paymentChannel:
+                          editingTransaction.paymentChannel ?? undefined,
+                        transactionType:
+                          editingTransaction.transactionType ?? undefined,
                       })
                     }
                     disabled={isSavingEdit || isDeleting}
@@ -1336,6 +1345,21 @@ export default function TransactionsPage() {
               </div>
             </div>
           )}
+
+          <ConfirmationModal
+            isOpen={confirmDeleteOpen}
+            onClose={() => !isDeleting && setConfirmDeleteOpen(false)}
+            onConfirm={async () => {
+              await handleDeleteTransaction();
+              setConfirmDeleteOpen(false);
+            }}
+            title="Delete transaction"
+            description={`Delete "${editingTransaction?.name ?? "this transaction"}" from your history? Plaid won't send it again unless it changes at the bank.`}
+            confirmText="Delete"
+            cancelText="Keep it"
+            type="danger"
+            loading={isDeleting}
+          />
         </div>
       </div>
     </AuthWrapper>

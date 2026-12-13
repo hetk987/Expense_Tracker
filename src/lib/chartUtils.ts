@@ -316,7 +316,7 @@ export interface AccountSpendingData {
  */
 export function processAccountData(
   transactions: PlaidTransaction[],
-  accounts: { id: string; name: string; mask?: string }[],
+  accounts: { id: string; name: string; mask?: string | null }[],
 ): AccountSpendingData[] {
   const accountMap = new Map<string, { amount: number; count: number }>();
 

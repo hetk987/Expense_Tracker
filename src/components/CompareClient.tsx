@@ -31,7 +31,12 @@ import {
   TimeSeriesData,
   TransactionFilters,
 } from "@/types";
-import { formatCurrency, getCurrentYearRange, toDateString } from "@/lib/utils";
+import {
+  ANALYTICS_TRANSACTION_LIMIT,
+  formatCurrency,
+  getCurrentYearRange,
+  toDateString,
+} from "@/lib/utils";
 import {
   processCategoryData,
   processTimeSeriesData,
@@ -155,7 +160,7 @@ function buildFiltersFromForm(
   accounts: PlaidAccount[],
 ): TransactionFilters {
   const base: TransactionFilters = {
-    limit: 10000,
+    limit: ANALYTICS_TRANSACTION_LIMIT,
     offset: 0,
     sortBy: "date",
     sortOrder: "desc",

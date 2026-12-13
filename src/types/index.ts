@@ -1,33 +1,65 @@
-import { Decimal } from "@prisma/client/runtime/library";
+/** Connection health of a Plaid Item (one bank login). */
+export type PlaidItemStatus = "OK" | "LOGIN_REQUIRED" | "ERROR";
+
+export interface PlaidItemInfo {
+  id: string;
+  institutionName: string | null;
+  status: PlaidItemStatus | string;
+  errorCode: string | null;
+  lastSyncedAt: string | null;
+}
 
 export interface PlaidAccount {
   id: string;
   plaidAccountId: string;
   name: string;
-  mask?: string;
+  /** Institution's product name, e.g. "Sapphire Preferred". */
+  officialName?: string | null;
+  mask?: string | null;
   type: string;
-  subtype?: string;
+  subtype?: string | null;
   institutionId: string;
   color?: string | null;
   createdAt: string;
   updatedAt: string;
-  transactions?: PlaidTransaction[];
+  /** Present on getAccounts results; not on accounts nested in transactions. */
+  item?: PlaidItemInfo | null;
 }
 
 export interface PlaidTransaction {
   id: string;
   plaidTransactionId: string;
   accountId: string;
+  /** Plaid sign convention: positive = money out (a charge). */
   amount: number;
   currency: string;
+  /** Posted calendar date, "YYYY-MM-DD". */
   date: string;
   name: string;
-  merchantName?: string;
+  merchantName?: string | null;
+  /** Editable display category (initially Plaid's PFC primary). */
   category: string;
-  categoryIcon?: string;
+  categoryIcon?: string | null;
   pending: boolean;
-  paymentChannel?: string;
-  transactionType?: string;
+  paymentChannel?: string | null;
+  transactionType?: string | null;
+
+  // Raw Plaid enrichment (read-only)
+  merchantCategoryCode?: string | null;
+  merchantEntityId?: string | null;
+  website?: string | null;
+  counterparties?: unknown;
+  pfcPrimary?: string | null;
+  pfcDetailed?: string | null;
+  pfcConfidence?: string | null;
+  /** Purchase calendar date, "YYYY-MM-DD". */
+  authorizedDate?: string | null;
+  storeNumber?: string | null;
+  city?: string | null;
+  region?: string | null;
+  pendingTransactionId?: string | null;
+  userEditedAt?: string | null;
+
   createdAt: string;
   updatedAt: string;
   account?: PlaidAccount;
@@ -56,27 +88,28 @@ export interface ExchangeTokenRequest {
 }
 
 export interface ExchangeTokenResponse {
-  message: string;
-  accounts: {
-    id: string;
-    name: string;
-    type: string;
-    subtype: string;
-    mask?: string;
-  }[];
-  duplicateAccounts?: {
-    id: string;
-    name: string;
-    type: string;
-    subtype: string;
-    mask?: string;
-  }[];
+  accounts: Pick<PlaidAccount, "id" | "name" | "type" | "subtype" | "mask">[];
+  duplicateAccounts?: Pick<
+    PlaidAccount,
+    "id" | "name" | "type" | "subtype" | "mask"
+  >[];
 }
 
-export interface TransactionsResponse {
-  transactions: PlaidTransaction[];
-  total: number;
-  hasMore: boolean;
+export interface ItemSyncResult {
+  itemId: string;
+  institutionName: string | null;
+  ok: boolean;
+  error?: string;
+  added: number;
+  modified: number;
+  removed: number;
+  stalePendingDeleted: number;
+  postedNotReturned: number;
+}
+
+export interface SyncSummary {
+  ok: boolean;
+  items: ItemSyncResult[];
 }
 
 export interface TransactionFilters {

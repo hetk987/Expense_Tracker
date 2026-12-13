@@ -9,10 +9,11 @@ import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import ConfirmationModal from "@/components/ui/confirmation-modal";
-import { plaidApi } from "@/lib/api";
+import { plaidApi, describeSyncFailures } from "@/lib/api";
 import { updateAccountColor } from "@/app/actions";
 import { CARD_COLORS, getAccountColor } from "@/lib/accountColors";
 import { PlaidAccount } from "@/types";
+import { Badge } from "@/components/ui/badge";
 import {
   CreditCard,
   Plus,
@@ -20,6 +21,7 @@ import {
   CheckCircle,
   AlertCircle,
   X,
+  Link2,
 } from "lucide-react";
 
 interface UnlinkModalState {
@@ -82,12 +84,12 @@ export default function AccountsPage() {
       if (response.duplicateAccounts && response.duplicateAccounts.length > 0) {
         setBanner({
           type: "duplicate",
-          message: `Already linked: ${response.duplicateAccounts.map((a) => a.name).join(",")}`,
+          message: `Already linked: ${response.duplicateAccounts.map((a) => a.name).join(", ")}`,
         });
       } else if (response.accounts && response.accounts.length > 0) {
         setBanner({
           type: "linked",
-          message: `Linked ${response.accounts.map((a) => a.name).join(",")}`,
+          message: `Linked ${response.accounts.map((a) => a.name).join(", ")}`,
         });
       }
 
@@ -108,9 +110,12 @@ export default function AccountsPage() {
 
   const handleSync = async () => {
     setSyncing(true);
+    setError(null);
     try {
-      await plaidApi.syncTransactions();
+      const summary = await plaidApi.syncTransactions();
       await fetchAccounts();
+      const failure = describeSyncFailures(summary);
+      if (failure) setError(failure);
     } catch (err) {
       console.error("Error syncing accounts:", err);
       setError("Failed to sync transactions");
@@ -245,19 +250,44 @@ export default function AccountsPage() {
                         <CreditCard className="h-4 w-4" style={{ color }} />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-ink">
-                          {account.name}
+                        <p className="flex items-center gap-2 truncate text-[14px] font-medium text-ink">
+                          <span className="truncate">{account.name}</span>
+                          {account.item && account.item.status !== "OK" && (
+                            <Badge variant="warning">
+                              <AlertCircle className="h-3 w-3" />
+                              {account.item.status === "LOGIN_REQUIRED"
+                                ? "Needs reconnect"
+                                : "Sync error"}
+                            </Badge>
+                          )}
                         </p>
                         <p className="text-[12px] text-ink-subtle">
-                          {account.mask
-                            ? `\u2022\u2022\u2022\u2022${account.mask} \u00b7 `
-                            : ""}
-                          {account.type}
+                          {[
+                            account.officialName &&
+                            account.officialName !== account.name
+                              ? account.officialName
+                              : null,
+                            account.mask
+                              ? `\u2022\u2022\u2022\u2022${account.mask}`
+                              : null,
+                            account.item?.institutionName ?? account.type,
+                          ]
+                            .filter(Boolean)
+                            .join(" \u00b7 ")}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
+                      {account.item && account.item.status !== "OK" && (
+                        <ReconnectButton
+                          itemId={account.item.id}
+                          onDone={async (message) => {
+                            await fetchAccounts();
+                            if (message) setError(message);
+                          }}
+                        />
+                      )}
                       <div className="relative">
                         <button
                           onClick={() =>
@@ -309,7 +339,7 @@ export default function AccountsPage() {
           onClose={closeUnlinkModal}
           onConfirm={handleUnlinkConfirm}
           title={`Unlink ${unlinkModal.accountName}`}
-          description={`Are you sure you want to unlink"${unlinkModal.accountName}"? This will permanently delete all associated transaction data.`}
+          description={`Are you sure you want to unlink "${unlinkModal.accountName}"? This will permanently delete all associated transaction data.`}
           confirmText="Unlink Card"
           cancelText="Cancel"
           type="danger"
@@ -318,5 +348,71 @@ export default function AccountsPage() {
         />
       </div>
     </AuthWrapper>
+  );
+}
+
+/**
+ * Re-authenticates a broken bank login with Plaid Link in update mode, then
+ * syncs that Item. Update mode needs no token exchange: the existing access
+ * token keeps working once the user finishes Link.
+ */
+function ReconnectButton({
+  itemId,
+  onDone,
+}: {
+  itemId: string;
+  onDone: (errorMessage: string | null) => void | Promise<void>;
+}) {
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const { open, ready } = usePlaidLink({
+    token,
+    onSuccess: async () => {
+      try {
+        const summary = await plaidApi.syncTransactions(itemId);
+        await onDone(describeSyncFailures(summary));
+      } catch (err) {
+        console.error("Error syncing after reconnect:", err);
+        await onDone("Reconnected, but the sync failed. Try Sync again.");
+      } finally {
+        setToken(null);
+        setBusy(false);
+      }
+    },
+    onExit: () => {
+      setToken(null);
+      setBusy(false);
+    },
+  });
+
+  // Open as soon as the update-mode token has loaded.
+  useEffect(() => {
+    if (token && ready) open();
+  }, [token, ready, open]);
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      const response = await plaidApi.createLinkToken(itemId);
+      setToken(response.link_token);
+    } catch (err) {
+      console.error("Error creating update-mode link token:", err);
+      setBusy(false);
+      await onDone("Couldn't start reconnect. Please try again.");
+    }
+  };
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={start}
+      disabled={busy}
+      className="gap-1.5"
+    >
+      <Link2 className="h-3.5 w-3.5" />
+      {busy ? "Opening..." : "Reconnect"}
+    </Button>
   );
 }

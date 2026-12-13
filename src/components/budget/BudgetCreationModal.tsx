@@ -11,7 +11,15 @@ import {
   Tag,
   AlertTriangle,
 } from "lucide-react";
-import { format, addDays, addWeeks, addMonths, addYears } from "date-fns";
+import {
+  format,
+  addDays,
+  addWeeks,
+  addMonths,
+  addYears,
+  parseISO,
+} from "date-fns";
+import { toDateOnly } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 interface BudgetCreationModalProps {
@@ -106,10 +114,10 @@ export default function BudgetCreationModal({
         accountId: budget.accountId,
         amount: budget.amount,
         period: budget.period,
-        startDate: format(new Date(budget.startDate), "yyyy-MM-dd"),
-        endDate: budget.endDate
-          ? format(new Date(budget.endDate), "yyyy-MM-dd")
-          : undefined,
+        // Stored as UTC midnight; take the calendar date as-is. Formatting a
+        // Date here shifted it a day earlier west of UTC on every save.
+        startDate: toDateOnly(budget.startDate),
+        endDate: budget.endDate ? toDateOnly(budget.endDate) : undefined,
         alertThreshold: budget.alertThreshold,
       });
     } else {
@@ -129,7 +137,9 @@ export default function BudgetCreationModal({
   // Calculate end date based on period
   useEffect(() => {
     if (formData.period !== "CUSTOM" && formData.startDate) {
-      const startDate = new Date(formData.startDate);
+      // parseISO reads a bare "YYYY-MM-DD" as a local calendar day;
+      // new Date() would read it as UTC and format it a day early.
+      const startDate = parseISO(formData.startDate);
       let endDate: Date;
 
       switch (formData.period) {
@@ -181,8 +191,8 @@ export default function BudgetCreationModal({
     }
 
     if (formData.endDate && formData.startDate) {
-      const start = new Date(formData.startDate);
-      const end = new Date(formData.endDate);
+      const start = parseISO(formData.startDate);
+      const end = parseISO(formData.endDate);
       if (end <= start) {
         newErrors.endDate = "End date must be after start date";
       }
@@ -506,7 +516,7 @@ export default function BudgetCreationModal({
               <span>100%</span>
             </div>
             <p className="text-sm text-ink-subtle mt-1">
-              You'll be alerted when spending reaches this percentage of your
+              You&apos;ll be alerted when spending reaches this percentage of your
               budget
             </p>
           </div>

@@ -3,7 +3,7 @@
 import { BudgetService } from "@/lib/budgetService";
 import { PlaidService } from "@/lib/plaidService";
 import { requireOwner, OWNER_EMAIL, OWNER_NAME } from "@/lib/owner";
-import { convertPrismaTransactions } from "@/lib/utils";
+import { convertPrismaTransactions, toDateOnly } from "@/lib/utils";
 import type {
   Budget,
   BudgetProgress,
@@ -33,23 +33,51 @@ export type DashboardData = {
   pagination: { total: number; limit: number; offset: number };
 };
 
+const iso = (d: Date | string | null | undefined): string | null =>
+  d == null ? null : typeof d === "string" ? d : d.toISOString();
+
+/**
+ * Prisma account row → client shape. Callers must have selected through
+ * ACCOUNT_PUBLIC_SELECT (no access token).
+ */
+function serializeAccount(a: any): PlaidAccount {
+  return {
+    ...a,
+    createdAt: iso(a.createdAt)!,
+    updatedAt: iso(a.updatedAt)!,
+    item: a.item
+      ? { ...a.item, lastSyncedAt: iso(a.item.lastSyncedAt) }
+      : a.item,
+  };
+}
+
+/**
+ * Prisma transaction row → client shape. Calendar dates go out as
+ * "YYYY-MM-DD" so the browser reads them as local days (a full UTC ISO
+ * string rendered a day early west of UTC).
+ */
+function serializeTransaction(t: any): PlaidTransaction {
+  const [converted] = convertPrismaTransactions([t]);
+  return {
+    ...converted,
+    date: toDateOnly(converted.date),
+    authorizedDate: converted.authorizedDate
+      ? toDateOnly(converted.authorizedDate)
+      : null,
+    userEditedAt: iso(converted.userEditedAt),
+    createdAt: iso(converted.createdAt)!,
+    updatedAt: iso(converted.updatedAt)!,
+    account: converted.account ? serializeAccount(converted.account) : undefined,
+  } as PlaidTransaction;
+}
+
 export async function getAccounts(): Promise<
   PlaidAccount[] | { error: string }
 > {
   try {
     await requireOwner();
     const accounts = await PlaidService.getAccounts();
-    return accounts.map((a: any) => ({
-      ...a,
-      createdAt:
-        typeof a.createdAt === "string"
-          ? a.createdAt
-          : (a.createdAt as Date).toISOString(),
-      updatedAt:
-        typeof a.updatedAt === "string"
-          ? a.updatedAt
-          : (a.updatedAt as Date).toISOString(),
-    }));
+    return accounts.map(serializeAccount);
   } catch (e) {
     console.error("getAccounts error:", e);
     return { error: e instanceof Error ? e.message : "Failed to get accounts" };
@@ -80,52 +108,15 @@ export async function getDashboardData(
       PlaidService.getCategories(filters),
       PlaidService.getAccounts(),
     ]);
-    const transactions = convertPrismaTransactions(
-      transactionsData.transactions,
-    ).map((t: any) => ({
-      ...t,
-      date:
-        typeof t.date === "string" ? t.date : (t.date as Date).toISOString(),
-      createdAt:
-        typeof t.createdAt === "string"
-          ? t.createdAt
-          : (t.createdAt as Date).toISOString(),
-      updatedAt:
-        typeof t.updatedAt === "string"
-          ? t.updatedAt
-          : (t.updatedAt as Date).toISOString(),
-      account: t.account
-        ? {
-            ...t.account,
-            createdAt:
-              typeof t.account.createdAt === "string"
-                ? t.account.createdAt
-                : (t.account.createdAt as Date).toISOString(),
-            updatedAt:
-              typeof t.account.updatedAt === "string"
-                ? t.account.updatedAt
-                : (t.account.updatedAt as Date).toISOString(),
-          }
-        : undefined,
-    })) as PlaidTransaction[];
-    const accounts = accountsData.map((a: any) => ({
-      ...a,
-      createdAt:
-        typeof a.createdAt === "string"
-          ? a.createdAt
-          : (a.createdAt as Date).toISOString(),
-      updatedAt:
-        typeof a.updatedAt === "string"
-          ? a.updatedAt
-          : (a.updatedAt as Date).toISOString(),
-    }));
     return {
-      transactions,
+      transactions: transactionsData.transactions.map(serializeTransaction),
       stats: transactionsData.stats,
       categories: categoriesData,
-      accounts,
+      accounts: accountsData.map(serializeAccount),
       pagination: {
-        total: transactionsData.stats.totalCount,
+        // Every row the list can page through — not the expense-only
+        // stats.totalCount, which undercounted the pages.
+        total: transactionsData.total,
         limit: filters.limit || 50,
         offset: filters.offset || 0,
       },
@@ -145,47 +136,8 @@ export async function updateTransactionAction(
     await requireOwner();
 
     const { id, ...updates } = payload;
-    const updatedPrisma = await PlaidService.updateTransaction(id, updates);
-    if (!updatedPrisma) {
-      throw new Error("Transaction not found");
-    }
-
-    const [converted] = convertPrismaTransactions([
-      updatedPrisma as any,
-    ]) as PlaidTransaction[];
-
-    return {
-      ...converted,
-      date:
-        typeof converted.date === "string"
-          ? converted.date
-          : (converted.date as unknown as Date).toISOString(),
-      createdAt:
-        typeof converted.createdAt === "string"
-          ? converted.createdAt
-          : (converted.createdAt as unknown as Date).toISOString(),
-      updatedAt:
-        typeof converted.updatedAt === "string"
-          ? converted.updatedAt
-          : (converted.updatedAt as unknown as Date).toISOString(),
-      account: converted.account
-        ? {
-            ...converted.account,
-            createdAt:
-              typeof converted.account.createdAt === "string"
-                ? converted.account.createdAt
-                : (
-                    converted.account.createdAt as unknown as Date
-                  ).toISOString(),
-            updatedAt:
-              typeof converted.account.updatedAt === "string"
-                ? converted.account.updatedAt
-                : (
-                    converted.account.updatedAt as unknown as Date
-                  ).toISOString(),
-          }
-        : undefined,
-    };
+    const updated = await PlaidService.updateTransaction(id, updates);
+    return serializeTransaction(updated);
   } catch (e) {
     console.error("updateTransactionAction error:", e);
     return {
