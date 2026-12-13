@@ -255,7 +255,7 @@ export default function BudgetAlertPanel({
           </div>
         ) : (
           <p className="text-xs text-warning-ink mb-3">
-            Unable to load your email address. Please ensure you're signed in.
+            Unable to load your email address. Please ensure you&apos;re signed in.
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -359,7 +359,7 @@ export default function BudgetAlertPanel({
           <BellOff className="w-12 h-12 text-ink-subtle mx-auto mb-3" />
           <h4 className="text-ink font-medium mb-2">No alerts</h4>
           <p className="text-ink-muted text-sm">
-            You're all caught up! No budget alerts at the moment.
+            You&apos;re all caught up! No budget alerts at the moment.
           </p>
         </div>
       )}

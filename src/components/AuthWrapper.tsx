@@ -17,7 +17,7 @@ export default function AuthWrapper({ children, fallback }: AuthWrapperProps) {
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
               <h1 className="font-display text-2xl text-ink mb-4">
-                Het's Expenses
+                Het&apos;s Expenses
               </h1>
               <p className="text-ink-muted mb-6">Sign in to continue.</p>
             </div>

@@ -170,7 +170,7 @@ export default function ConfirmationModal({
           <div className="mt-4 p-3 bg-surface-sunken rounded-lg">
             <p className="text-xs text-ink-muted">
               <strong>What happens:</strong> The account connection will be
-              removed, all transaction history will be deleted, and you'll need
+              removed, all transaction history will be deleted, and you&apos;ll need
               to re-link the account if you want to track it again.
             </p>
           </div>
