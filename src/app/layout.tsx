@@ -1,15 +1,28 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
-import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkAppearance } from "@/lib/clerkAppearance";
 
-const inter = Inter({ subsets: ["latin"] });
+// Fraunces carries the editorial voice; its SOFT/WONK axes are dialled in
+// via the .font-display rule in globals.css.
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-display",
+  axes: ["SOFT", "WONK", "opsz"],
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Expense Tracker",
-  description: "Track your expenses with automatic bank integration",
+  title: "Het's Expenses",
+  description: "Personal expense tracker with automatic bank sync",
 };
 
 export default function RootLayout({
@@ -18,15 +31,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning>
-        <body className={inter.className}>
-          <ThemeProvider>
-            <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
-              <Header />
-              {children}
-            </div>
-          </ThemeProvider>
+    <ClerkProvider appearance={clerkAppearance}>
+      <html lang="en">
+        <body className={`${inter.variable} ${fraunces.variable} font-sans`}>
+          <div className="min-h-screen">
+            <Header />
+            <main>{children}</main>
+          </div>
         </body>
       </html>
     </ClerkProvider>

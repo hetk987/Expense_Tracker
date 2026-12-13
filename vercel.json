@@ -2,11 +2,11 @@
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "crons": [
         {
-            "path": "/api/budgets/alerts/cron?secret=cron_1f9b0ae5d92f4c7f9c8d",
+            "path": "/api/budgets/alerts/cron",
             "schedule": "0 8 * * 1-6"
         },
         {
-            "path": "/api/budgets/summary/weekly/cron?secret=cron_1f9b0ae5d92f4c7f9c8d",
+            "path": "/api/budgets/summary/weekly/cron",
             "schedule": "0 9 * * 6"
         }
     ]

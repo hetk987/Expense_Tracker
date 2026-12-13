@@ -8,7 +8,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardToolbar,
 } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,13 +20,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import CategoryPieChart from "@/components/charts/CategoryPieChart";
+import CategoryDonutChart from "@/components/charts/CategoryDonutChart";
 import SpendingBarChart from "@/components/charts/SpendingBarChart";
 import CategoryBarChart from "@/components/charts/CategoryBarChart";
-import { BarChart3, PieChart, Filter, CreditCard } from "lucide-react";
+import { BarChart3, PieChart, Filter } from "lucide-react";
 import { getDashboardData, type DashboardData } from "@/app/actions";
-import { PlaidAccount, TransactionFilters } from "@/types";
 import {
+  CategoryData,
+  PlaidAccount,
+  TimeSeriesData,
+  TransactionFilters,
+} from "@/types";
+import {
+  ANALYTICS_TRANSACTION_LIMIT,
   formatCurrency,
   getCurrentYearRange,
   toDateString,
@@ -35,6 +43,7 @@ import {
   calculateCreditCardMetrics,
 } from "@/lib/chartUtils";
 import PageHeader from "@/components/ui/page-header";
+import { Container } from "@/components/ui/container";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
 
 const COMPARE_STORAGE_KEY = "compare-page-state";
@@ -90,11 +99,18 @@ function getDefaultFormState(): CompareFormState {
   };
 }
 
-function formStateFromSearchParams(params: URLSearchParams): Partial<CompareFormState> {
+function formStateFromSearchParams(
+  params: URLSearchParams,
+): Partial<CompareFormState> {
   const get = (k: string) => params.get(k) ?? undefined;
   const getList = (k: string) => {
     const v = params.get(k);
-    return v ? v.split(",").map((id) => id.trim()).filter(Boolean) : undefined;
+    return v
+      ? v
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean)
+      : undefined;
   };
   return {
     mode: (get("mode") as CompareBy) || undefined,
@@ -124,9 +140,12 @@ function formStateToParams(state: CompareFormState): URLSearchParams {
   if (state.rightEnd) p.set("rightEnd", state.rightEnd);
   if (state.sharedStart) p.set("sharedStart", state.sharedStart);
   if (state.sharedEnd) p.set("sharedEnd", state.sharedEnd);
-  if (state.leftAccountIds?.length) p.set("leftAccountIds", state.leftAccountIds.join(","));
-  if (state.rightAccountIds?.length) p.set("rightAccountIds", state.rightAccountIds.join(","));
-  if (state.sharedAccountIds?.length) p.set("sharedAccountIds", state.sharedAccountIds.join(","));
+  if (state.leftAccountIds?.length)
+    p.set("leftAccountIds", state.leftAccountIds.join(","));
+  if (state.rightAccountIds?.length)
+    p.set("rightAccountIds", state.rightAccountIds.join(","));
+  if (state.sharedAccountIds?.length)
+    p.set("sharedAccountIds", state.sharedAccountIds.join(","));
   if (state.leftCategory) p.set("leftCategory", state.leftCategory);
   if (state.rightCategory) p.set("rightCategory", state.rightCategory);
   if (state.sharedCategory) p.set("sharedCategory", state.sharedCategory);
@@ -138,10 +157,10 @@ function formStateToParams(state: CompareFormState): URLSearchParams {
 function buildFiltersFromForm(
   state: CompareFormState,
   side: "left" | "right",
-  accounts: PlaidAccount[]
+  accounts: PlaidAccount[],
 ): TransactionFilters {
   const base: TransactionFilters = {
-    limit: 10000,
+    limit: ANALYTICS_TRANSACTION_LIMIT,
     offset: 0,
     sortBy: "date",
     sortOrder: "desc",
@@ -151,7 +170,8 @@ function buildFiltersFromForm(
     base.startDate = side === "left" ? state.leftStart : state.rightStart;
     base.endDate = side === "left" ? state.leftEnd : state.rightEnd;
     if (state.sharedCategory) base.category = state.sharedCategory;
-    if (state.sharedAccountIds?.length) base.accountIds = state.sharedAccountIds;
+    if (state.sharedAccountIds?.length)
+      base.accountIds = state.sharedAccountIds;
   } else if (state.mode === "card") {
     base.startDate = state.sharedStart;
     base.endDate = state.sharedEnd;
@@ -162,12 +182,14 @@ function buildFiltersFromForm(
     base.startDate = state.sharedStart;
     base.endDate = state.sharedEnd;
     if (state.sharedCategory) base.category = state.sharedCategory;
-    if (state.sharedAccountIds?.length) base.accountIds = state.sharedAccountIds;
+    if (state.sharedAccountIds?.length)
+      base.accountIds = state.sharedAccountIds;
     base.search = side === "left" ? state.leftSearch : state.rightSearch;
   } else {
     base.startDate = state.sharedStart;
     base.endDate = state.sharedEnd;
-    if (state.sharedAccountIds?.length) base.accountIds = state.sharedAccountIds;
+    if (state.sharedAccountIds?.length)
+      base.accountIds = state.sharedAccountIds;
     const cat = side === "left" ? state.leftCategory : state.rightCategory;
     if (cat) base.category = cat;
   }
@@ -181,7 +203,9 @@ export default function CompareClient() {
   const [formState, setFormState] = useState<CompareFormState>(() => {
     const defaults = getDefaultFormState();
     if (typeof window === "undefined") return defaults;
-    const fromUrl = formStateFromSearchParams(new URLSearchParams(searchParams.toString()));
+    const fromUrl = formStateFromSearchParams(
+      new URLSearchParams(searchParams.toString()),
+    );
     const hasUrlParams = searchParams.toString().length > 0;
     if (hasUrlParams) {
       return { ...defaults, ...fromUrl } as CompareFormState;
@@ -211,7 +235,7 @@ export default function CompareClient() {
       const path = q ? `/compare?${q}` : "/compare";
       router.replace(path, { scroll: false });
     },
-    [router]
+    [router],
   );
 
   const persistToStorage = useCallback((state: CompareFormState) => {
@@ -279,11 +303,14 @@ export default function CompareClient() {
 
   if (initialLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
-        <PageHeader title="Compare" description="Side-by-side transaction analytics" />
-        <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="transition-colors duration-200">
+        <PageHeader
+          title="Compare"
+          description="Side-by-side transaction analytics"
+        />
+        <Container className="pb-20">
           <DashboardSkeleton />
-        </div>
+        </Container>
       </div>
     );
   }
@@ -304,14 +331,16 @@ export default function CompareClient() {
     ? processTimeSeriesData(
         leftData.transactions,
         formState.mode === "date" ? formState.leftStart : formState.sharedStart,
-        formState.mode === "date" ? formState.leftEnd : formState.sharedEnd
+        formState.mode === "date" ? formState.leftEnd : formState.sharedEnd,
       )
     : [];
   const rightTimeSeries = rightData?.transactions
     ? processTimeSeriesData(
         rightData.transactions,
-        formState.mode === "date" ? formState.rightStart : formState.sharedStart,
-        formState.mode === "date" ? formState.rightEnd : formState.sharedEnd
+        formState.mode === "date"
+          ? formState.rightStart
+          : formState.sharedStart,
+        formState.mode === "date" ? formState.rightEnd : formState.sharedEnd,
       )
     : [];
 
@@ -326,89 +355,71 @@ export default function CompareClient() {
         : undefined; // N/A when no left data or both empty
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
+    <div className="transition-colors duration-200">
       <PageHeader
         title="Compare"
         description="Side-by-side transaction analytics by date range, card, merchant, or category"
       />
 
-      <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {/* Compare by */}
-        <Card className="border-0 shadow-apple-lg mb-6 bg-white dark:bg-gray-800/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-              Compare by
-            </CardTitle>
-            <CardDescription className="text-sm text-gray-600 dark:text-gray-400">
-              Choose how to split the two sides
+      <Container className="pb-20">
+        {/* One config card instead of three stacked ones (mode selector,
+            Side A, Side B, shared filters) — each with its own heading,
+            description and padding. The mode picker moves into the header as
+            a segmented control, matching the pie/bar toggles used elsewhere. */}
+        <Card className="mb-8">
+          <CardHeader
+            action={
+              <CardToolbar>
+                {COMPARE_MODES.map(({ value, label }) => (
+                  <Button
+                    key={value}
+                    variant={formState.mode === value ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => updateForm({ mode: value })}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </CardToolbar>
+            }
+          >
+            <CardTitle className="text-lg">Compare</CardTitle>
+            <CardDescription>
+              {formState.mode === "date" && "Two date ranges, side by side"}
+              {formState.mode === "card" && "Two sets of cards, side by side"}
+              {formState.mode === "merchant" &&
+                "Two merchant searches, side by side"}
+              {formState.mode === "category" && "Two categories, side by side"}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-2">
-              {COMPARE_MODES.map(({ value, label }) => (
-                <Button
-                  key={value}
-                  variant={formState.mode === value ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => updateForm({ mode: value })}
-                  className="rounded-full transition-colors"
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Two filter panels */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                Side A
-              </CardTitle>
-              <CardDescription className="text-sm text-gray-600 dark:text-gray-400">
-                {formState.mode === "date" && "Date range for the first period"}
-                {formState.mode === "card" && "Accounts to include"}
-                {formState.mode === "merchant" && "Merchant name to filter by"}
-                {formState.mode === "category" && "Category to filter by"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {formState.mode === "date" && (
-                <>
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                      Start
-                    </label>
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+              <div className="space-y-3">
+                <p className="eyebrow">Side A</p>
+                {formState.mode === "date" && (
+                  <div className="grid grid-cols-2 gap-3">
                     <Input
                       type="date"
+                      aria-label="Side A start date"
                       value={formState.leftStart?.split("T")[0] ?? ""}
-                      onChange={(e) => updateForm({ leftStart: e.target.value })}
-                      className="rounded-xl border-gray-200 dark:border-gray-600"
+                      onChange={(e) =>
+                        updateForm({ leftStart: e.target.value })
+                      }
                     />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                      End
-                    </label>
                     <Input
                       type="date"
+                      aria-label="Side A end date"
                       value={formState.leftEnd?.split("T")[0] ?? ""}
                       onChange={(e) => updateForm({ leftEnd: e.target.value })}
-                      className="rounded-xl border-gray-200 dark:border-gray-600"
                     />
                   </div>
-                </>
-              )}
-              {formState.mode === "card" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 block">
-                    Cards
-                  </label>
+                )}
+                {formState.mode === "card" && (
                   <div className="flex flex-wrap gap-2">
                     {accounts.map((acc) => {
-                      const selected = formState.leftAccountIds?.includes(acc.id) ?? false;
+                      const selected =
+                        formState.leftAccountIds?.includes(acc.id) ?? false;
                       return (
                         <Button
                           key={acc.id}
@@ -425,36 +436,29 @@ export default function CompareClient() {
                           }}
                         >
                           {acc.name}
-                          {acc.mask ? ` ••••${acc.mask}` : ""}
+                          {acc.mask
+                            ? ` \u2022\u2022\u2022\u2022${acc.mask}`
+                            : ""}
                         </Button>
                       );
                     })}
                   </div>
-                </div>
-              )}
-              {formState.mode === "merchant" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    Merchant name
-                  </label>
+                )}
+                {formState.mode === "merchant" && (
                   <Input
                     placeholder="Search merchant..."
                     value={formState.leftSearch ?? ""}
                     onChange={(e) => updateForm({ leftSearch: e.target.value })}
-                    className="rounded-xl border-gray-200 dark:border-gray-600"
                   />
-                </div>
-              )}
-              {formState.mode === "category" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    Category
-                  </label>
+                )}
+                {formState.mode === "category" && (
                   <Select
                     value={formState.leftCategory || "all"}
-                    onValueChange={(v) => updateForm({ leftCategory: v === "all" ? "" : v })}
+                    onValueChange={(v) =>
+                      updateForm({ leftCategory: v === "all" ? "" : v })
+                    }
                   >
-                    <SelectTrigger className="rounded-xl border-gray-200 dark:border-gray-600">
+                    <SelectTrigger>
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -466,58 +470,34 @@ export default function CompareClient() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                )}
+              </div>
 
-          <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                Side B
-              </CardTitle>
-              <CardDescription className="text-sm text-gray-600 dark:text-gray-400">
-                {formState.mode === "date" && "Date range for the second period"}
-                {formState.mode === "card" && "Accounts to include"}
-                {formState.mode === "merchant" && "Merchant name to filter by"}
-                {formState.mode === "category" && "Category to filter by"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {formState.mode === "date" && (
-                <>
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                      Start
-                    </label>
+              <div className="space-y-3 sm:border-l sm:border-border sm:pl-6">
+                <p className="eyebrow">Side B</p>
+                {formState.mode === "date" && (
+                  <div className="grid grid-cols-2 gap-3">
                     <Input
                       type="date"
+                      aria-label="Side B start date"
                       value={formState.rightStart?.split("T")[0] ?? ""}
-                      onChange={(e) => updateForm({ rightStart: e.target.value })}
-                      className="rounded-xl border-gray-200 dark:border-gray-600"
+                      onChange={(e) =>
+                        updateForm({ rightStart: e.target.value })
+                      }
                     />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                      End
-                    </label>
                     <Input
                       type="date"
+                      aria-label="Side B end date"
                       value={formState.rightEnd?.split("T")[0] ?? ""}
                       onChange={(e) => updateForm({ rightEnd: e.target.value })}
-                      className="rounded-xl border-gray-200 dark:border-gray-600"
                     />
                   </div>
-                </>
-              )}
-              {formState.mode === "card" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 block">
-                    Cards
-                  </label>
+                )}
+                {formState.mode === "card" && (
                   <div className="flex flex-wrap gap-2">
                     {accounts.map((acc) => {
-                      const selected = formState.rightAccountIds?.includes(acc.id) ?? false;
+                      const selected =
+                        formState.rightAccountIds?.includes(acc.id) ?? false;
                       return (
                         <Button
                           key={acc.id}
@@ -534,36 +514,31 @@ export default function CompareClient() {
                           }}
                         >
                           {acc.name}
-                          {acc.mask ? ` ••••${acc.mask}` : ""}
+                          {acc.mask
+                            ? ` \u2022\u2022\u2022\u2022${acc.mask}`
+                            : ""}
                         </Button>
                       );
                     })}
                   </div>
-                </div>
-              )}
-              {formState.mode === "merchant" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    Merchant name
-                  </label>
+                )}
+                {formState.mode === "merchant" && (
                   <Input
                     placeholder="Search merchant..."
                     value={formState.rightSearch ?? ""}
-                    onChange={(e) => updateForm({ rightSearch: e.target.value })}
-                    className="rounded-xl border-gray-200 dark:border-gray-600"
+                    onChange={(e) =>
+                      updateForm({ rightSearch: e.target.value })
+                    }
                   />
-                </div>
-              )}
-              {formState.mode === "category" && (
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    Category
-                  </label>
+                )}
+                {formState.mode === "category" && (
                   <Select
                     value={formState.rightCategory || "all"}
-                    onValueChange={(v) => updateForm({ rightCategory: v === "all" ? "" : v })}
+                    onValueChange={(v) =>
+                      updateForm({ rightCategory: v === "all" ? "" : v })
+                    }
                   >
-                    <SelectTrigger className="rounded-xl border-gray-200 dark:border-gray-600">
+                    <SelectTrigger>
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -575,399 +550,315 @@ export default function CompareClient() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+                )}
+              </div>
+            </div>
 
-        {/* Shared filters */}
-        <Card className="border-0 shadow-apple-lg mb-6 bg-white dark:bg-gray-800/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-              Shared filters
-            </CardTitle>
-            <CardDescription className="text-sm text-gray-600 dark:text-gray-400">
-              {formState.mode === "date"
-                ? "Optional: restrict both sides to a category or cards"
-                : "Date range and optional category/cards applied to both sides"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {formState.mode !== "date" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    Start date
-                  </label>
-                  <Input
-                    type="date"
-                    value={formState.sharedStart?.split("T")[0] ?? ""}
-                    onChange={(e) => updateForm({ sharedStart: e.target.value })}
-                    className="rounded-xl border-gray-200 dark:border-gray-600"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                    End date
-                  </label>
-                  <Input
-                    type="date"
-                    value={formState.sharedEnd?.split("T")[0] ?? ""}
-                    onChange={(e) => updateForm({ sharedEnd: e.target.value })}
-                    className="rounded-xl border-gray-200 dark:border-gray-600"
-                  />
-                </div>
-              </div>
-            )}
-            {formState.mode !== "category" && (
-              <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">
-                  Category (optional)
-                </label>
-                <Select
-                  value={formState.sharedCategory || "all"}
-                  onValueChange={(v) =>
-                    updateForm({ sharedCategory: v === "all" ? "" : v })
-                  }
-                >
-                  <SelectTrigger className="rounded-xl max-w-xs border-gray-200 dark:border-gray-600">
-                    <SelectValue placeholder="All categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All categories</SelectItem>
-                    {categoryOptions.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c.replace(/_/g, " ")}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <div>
-              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 block">
-                Cards (optional)
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant={
-                    !formState.sharedAccountIds?.length ? "default" : "outline"
-                  }
-                  size="sm"
-                  className="rounded-full text-xs"
-                  onClick={() => updateForm({ sharedAccountIds: [] })}
-                >
-                  All cards
-                </Button>
-                {accounts.map((acc) => {
-                  const selected =
-                    formState.sharedAccountIds?.includes(acc.id) ?? false;
-                  return (
+            {/* Applies to both sides at once — only shown when the mode above
+                doesn't already cover it, so a category-mode compare doesn't
+                also ask for a shared category. */}
+            <div className="space-y-3 border-t border-border pt-4">
+              <p className="eyebrow">Applies to both sides</p>
+              <div className="flex flex-wrap items-end gap-3">
+                {formState.mode !== "date" && (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-xs text-ink-subtle">From</label>
+                      <Input
+                        type="date"
+                        className="w-40"
+                        value={formState.sharedStart?.split("T")[0] ?? ""}
+                        onChange={(e) =>
+                          updateForm({ sharedStart: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-ink-subtle">To</label>
+                      <Input
+                        type="date"
+                        className="w-40"
+                        value={formState.sharedEnd?.split("T")[0] ?? ""}
+                        onChange={(e) =>
+                          updateForm({ sharedEnd: e.target.value })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+                {formState.mode !== "category" && (
+                  <div className="space-y-1">
+                    <label className="text-xs text-ink-subtle">Category</label>
+                    <Select
+                      value={formState.sharedCategory || "all"}
+                      onValueChange={(v) =>
+                        updateForm({ sharedCategory: v === "all" ? "" : v })
+                      }
+                    >
+                      <SelectTrigger className="w-44">
+                        <SelectValue placeholder="All categories" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All categories</SelectItem>
+                        {categoryOptions.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c.replace(/_/g, " ")}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {formState.mode !== "card" && (
+                  <div className="flex flex-1 flex-wrap items-center gap-2">
                     <Button
-                      key={acc.id}
                       type="button"
-                      variant={selected ? "default" : "outline"}
+                      variant={
+                        !formState.sharedAccountIds?.length
+                          ? "default"
+                          : "outline"
+                      }
                       size="sm"
                       className="rounded-full text-xs"
-                      onClick={() => {
-                        const ids = formState.sharedAccountIds ?? [];
-                        const next = selected
-                          ? ids.filter((id) => id !== acc.id)
-                          : [...ids, acc.id];
-                        updateForm({ sharedAccountIds: next });
-                      }}
+                      onClick={() => updateForm({ sharedAccountIds: [] })}
                     >
-                      {acc.name}
-                      {acc.mask ? ` ••••${acc.mask}` : ""}
+                      All cards
                     </Button>
-                  );
-                })}
+                    {accounts.map((acc) => {
+                      const selected =
+                        formState.sharedAccountIds?.includes(acc.id) ?? false;
+                      return (
+                        <Button
+                          key={acc.id}
+                          type="button"
+                          variant={selected ? "default" : "outline"}
+                          size="sm"
+                          className="rounded-full text-xs"
+                          onClick={() => {
+                            const ids = formState.sharedAccountIds ?? [];
+                            const next = selected
+                              ? ids.filter((id) => id !== acc.id)
+                              : [...ids, acc.id];
+                            updateForm({ sharedAccountIds: next });
+                          }}
+                        >
+                          {acc.name}
+                          {acc.mask
+                            ? ` \u2022\u2022\u2022\u2022${acc.mask}`
+                            : ""}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <div className="flex justify-center mb-8">
+        {/* Sticky so the action stays reachable while the three config panels
+            are being filled in — it used to sit at the bottom of a long scroll,
+            below everything it acts on. */}
+        <div className="sticky bottom-4 z-10 mb-8 flex justify-center">
           <Button
             onClick={runCompare}
             disabled={compareLoading}
-            className="gap-2 bg-primary-600 hover:bg-primary-700 text-white shadow-sm transition-opacity disabled:opacity-70"
+            size="lg"
+            className="gap-2 shadow-float transition-opacity disabled:opacity-70"
           >
             <Filter className="h-4 w-4 shrink-0" />
-            {compareLoading ? "Comparing…" : "Compare"}
+            {compareLoading ? "Comparing\u2026" : "Compare"}
           </Button>
         </div>
 
         {/* Comparison summary row */}
         {(leftData || rightData) && (
-          <Card className="shadow-apple-lg mb-8 overflow-hidden bg-white dark:bg-gray-800/50 border border-gray-200/80 dark:border-gray-700/80">
-            <CardContent className="py-6 px-6">
-              <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-10 text-center">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Side A total
+          <Card className="mb-8 shadow-lift">
+            <CardContent className="grid grid-cols-2 gap-6 p-6 sm:grid-cols-3">
+              {/* Was `text-2xl sm:font-display text-3xl` — two conflicting
+                  sizes and a responsive prefix on a component class. */}
+              <div>
+                <p className="eyebrow">Side A total</p>
+                <p className="tabular mt-1.5 font-display text-3xl leading-none text-ink">
+                  {leftData ? formatCurrency(leftTotal) : "\u2014"}
+                </p>
+                {leftMetrics && (
+                  <p className="mt-2 text-xs text-ink-subtle">
+                    {leftMetrics.transactionCount} transactions
                   </p>
-                  <p className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mt-1">
-                    {leftData ? formatCurrency(leftTotal) : "No data"}
+                )}
+              </div>
+
+              <div>
+                <p className="eyebrow">Side B total</p>
+                <p className="tabular mt-1.5 font-display text-3xl leading-none text-ink">
+                  {rightData ? formatCurrency(rightTotal) : "\u2014"}
+                </p>
+                {rightMetrics && (
+                  <p className="mt-2 text-xs text-ink-subtle">
+                    {rightMetrics.transactionCount} transactions
                   </p>
-                  {leftMetrics && (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                      {leftMetrics.transactionCount} transactions
-                    </p>
-                  )}
-                </div>
-                <div className="text-gray-300 dark:text-gray-500 font-medium">vs</div>
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Side B total
-                  </p>
-                  <p className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mt-1">
-                    {rightData ? formatCurrency(rightTotal) : "No data"}
-                  </p>
-                  {rightMetrics && (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                      {rightMetrics.transactionCount} transactions
-                    </p>
-                  )}
-                </div>
-                <div className="border-l border-gray-200 dark:border-gray-600 pl-6 text-left min-w-[140px]">
-                  <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Difference
-                  </p>
-                  <p className="text-xl font-bold text-gray-900 dark:text-white mt-1">
-                    {diff >= 0 ? "+" : ""}
-                    {formatCurrency(diff)}
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                    {diffPct !== undefined
-                      ? `${diff >= 0 ? "+" : ""}${diffPct.toFixed(1)}%`
-                      : rightTotal > 0
-                        ? "N/A (no Side A data)"
-                        : "N/A"}
-                  </p>
-                </div>
+                )}
+              </div>
+
+              <div className="col-span-2 border-t border-border pt-4 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                <p className="eyebrow">Difference</p>
+                <p
+                  className={`tabular mt-1.5 font-display text-3xl leading-none ${
+                    diff > 0
+                      ? "text-negative-ink"
+                      : diff < 0
+                        ? "text-positive-ink"
+                        : "text-ink"
+                  }`}
+                >
+                  {diff >= 0 ? "+" : "\u2212"}
+                  {formatCurrency(Math.abs(diff))}
+                </p>
+                <p className="mt-2 text-xs text-ink-subtle">
+                  {diffPct !== undefined
+                    ? `${diff >= 0 ? "+" : ""}${diffPct.toFixed(1)}% vs Side A`
+                    : "No Side A baseline"}
+                </p>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* Side-by-side results */}
+        {/* Side-by-side results. The two columns were byte-for-byte
+            identical apart from which half of the state they read. */}
         {(leftData || rightData) && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {/* Side A column */}
-            <div className="space-y-6">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Side A
-              </h2>
-              {!leftData ? (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  No data for this side.
-                </p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-4">
-                    <Card className="border-0 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
-                          Total spending
-                        </p>
-                        <p className="text-2xl font-bold text-blue-900 dark:text-blue-100">
-                          {formatCurrency(leftMetrics?.totalSpending ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-green-700 dark:text-green-300">
-                          Avg transaction
-                        </p>
-                        <p className="text-2xl font-bold text-green-900 dark:text-green-100">
-                          {formatCurrency(leftMetrics?.averageTransaction ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-purple-700 dark:text-purple-300">
-                          Largest
-                        </p>
-                        <p className="text-2xl font-bold text-purple-900 dark:text-purple-100">
-                          {formatCurrency(leftMetrics?.largestTransaction ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-orange-700 dark:text-orange-300">
-                          Transactions
-                        </p>
-                        <p className="text-2xl font-bold text-orange-900 dark:text-orange-100">
-                          {leftMetrics?.transactionCount ?? 0}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </div>
-                  <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-                    <CardHeader className="pb-3">
-                      <div className="flex justify-between items-center">
-                        <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                          By category
-                        </CardTitle>
-                        <div className="flex gap-1 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
-                          <Button
-                            variant={chartView === "pie" ? "default" : "ghost"}
-                            size="sm"
-                            onClick={() => setChartView("pie")}
-                            className="rounded-lg"
-                          >
-                            <PieChart className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant={chartView === "bar" ? "default" : "ghost"}
-                            size="sm"
-                            onClick={() => setChartView("bar")}
-                            className="rounded-lg"
-                          >
-                            <BarChart3 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-72">
-                        {chartView === "pie" ? (
-                          <CategoryPieChart data={leftCategoryData} />
-                        ) : (
-                          <CategoryBarChart data={leftCategoryData} />
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                        Spending over time
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-72">
-                        <SpendingBarChart data={leftTimeSeries} title="" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </>
-              )}
-            </div>
-
-            {/* Side B column */}
-            <div className="space-y-6">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Side B
-              </h2>
-              {!rightData ? (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  No data for this side.
-                </p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-4">
-                    <Card className="border-0 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
-                          Total spending
-                        </p>
-                        <p className="text-2xl font-bold text-blue-900 dark:text-blue-100">
-                          {formatCurrency(rightMetrics?.totalSpending ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-green-700 dark:text-green-300">
-                          Avg transaction
-                        </p>
-                        <p className="text-2xl font-bold text-green-900 dark:text-green-100">
-                          {formatCurrency(rightMetrics?.averageTransaction ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-purple-700 dark:text-purple-300">
-                          Largest
-                        </p>
-                        <p className="text-2xl font-bold text-purple-900 dark:text-purple-100">
-                          {formatCurrency(rightMetrics?.largestTransaction ?? 0)}
-                        </p>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-0 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20">
-                      <CardContent className="pt-4">
-                        <p className="text-sm font-medium text-orange-700 dark:text-orange-300">
-                          Transactions
-                        </p>
-                        <p className="text-2xl font-bold text-orange-900 dark:text-orange-100">
-                          {rightMetrics?.transactionCount ?? 0}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </div>
-                  <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-                    <CardHeader className="pb-3">
-                      <div className="flex justify-between items-center">
-                        <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                          By category
-                        </CardTitle>
-                        <div className="flex gap-1 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
-                          <Button
-                            variant={chartView === "pie" ? "default" : "ghost"}
-                            size="sm"
-                            onClick={() => setChartView("pie")}
-                            className="rounded-lg"
-                          >
-                            <PieChart className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant={chartView === "bar" ? "default" : "ghost"}
-                            size="sm"
-                            onClick={() => setChartView("bar")}
-                            className="rounded-lg"
-                          >
-                            <BarChart3 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-72">
-                        {chartView === "pie" ? (
-                          <CategoryPieChart data={rightCategoryData} />
-                        ) : (
-                          <CategoryBarChart data={rightCategoryData} />
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-0 shadow-apple-lg bg-white dark:bg-gray-800/50">
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-base font-semibold text-gray-900 dark:text-white">
-                        Spending over time
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-72">
-                        <SpendingBarChart data={rightTimeSeries} title="" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </>
-              )}
-            </div>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <ComparisonSide
+              title="Side A"
+              hasData={!!leftData}
+              metrics={leftMetrics}
+              categoryData={leftCategoryData}
+              timeSeries={leftTimeSeries}
+              chartView={chartView}
+              onChartViewChange={setChartView}
+            />
+            <ComparisonSide
+              title="Side B"
+              hasData={!!rightData}
+              metrics={rightMetrics}
+              categoryData={rightCategoryData}
+              timeSeries={rightTimeSeries}
+              chartView={chartView}
+              onChartViewChange={setChartView}
+            />
           </div>
         )}
-      </div>
+      </Container>
+    </div>
+  );
+}
+
+type CompareMetrics = ReturnType<typeof calculateCreditCardMetrics>;
+
+interface ComparisonSideProps {
+  title: string;
+  hasData: boolean;
+  metrics: CompareMetrics | null | undefined;
+  categoryData: CategoryData[];
+  timeSeries: TimeSeriesData[];
+  chartView: "pie" | "bar";
+  onChartViewChange: (view: "pie" | "bar") => void;
+}
+
+/**
+ * One half of the comparison. Figures go through StatCard rather than the
+ * hand-rolled `text-2xl font-bold text-primary-ink` tiles this replaced —
+ * those coloured every number ochre or sage regardless of meaning, which is
+ * the decoration-as-information pattern the design system exists to prevent.
+ */
+function ComparisonSide({
+  title,
+  hasData,
+  metrics,
+  categoryData,
+  timeSeries,
+  chartView,
+  onChartViewChange,
+}: ComparisonSideProps) {
+  return (
+    <div className="space-y-6">
+      <h2 className="font-display text-lg text-ink">{title}</h2>
+
+      {!hasData ? (
+        <p className="text-sm text-ink-subtle">No data for this side.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <StatCard
+              label="Total spending"
+              value={formatCurrency(metrics?.totalSpending ?? 0)}
+              tone="negative"
+            />
+            <StatCard
+              label="Avg transaction"
+              value={formatCurrency(metrics?.averageTransaction ?? 0)}
+            />
+            <StatCard
+              label="Largest"
+              value={formatCurrency(metrics?.largestTransaction ?? 0)}
+            />
+            <StatCard
+              label="Transactions"
+              value={metrics?.transactionCount ?? 0}
+            />
+          </div>
+
+          <Card>
+            <CardHeader
+              action={
+                <CardToolbar>
+                  <Button
+                    variant={chartView === "pie" ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => onChartViewChange("pie")}
+                    aria-label="Donut view"
+                    aria-pressed={chartView === "pie"}
+                  >
+                    <PieChart className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant={chartView === "bar" ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => onChartViewChange("bar")}
+                    aria-label="Bar view"
+                    aria-pressed={chartView === "bar"}
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                  </Button>
+                </CardToolbar>
+              }
+            >
+              <CardTitle className="text-lg">By category</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-72">
+                {chartView === "pie" ? (
+                  <CategoryDonutChart data={categoryData} totalLabel="spent" />
+                ) : (
+                  <CategoryBarChart data={categoryData} />
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Spending over time</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-72">
+                <SpendingBarChart data={timeSeries} />
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

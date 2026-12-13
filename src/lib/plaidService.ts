@@ -1,937 +1,1137 @@
-import { Configuration, PlaidApi, PlaidEnvironments, Products, CountryCode } from 'plaid';
-import { prisma } from './prismaClient';
-import { getCurrentYearRange, createLocalDate, toDateString } from './utils';
-import { TRANSACTION_LIMITS, PAGINATION } from './constants';
-import { filterOutCreditCardPaymentsPartial } from './chartUtils';
-import type { TransactionFilters, UpdateTransactionPayload } from '@/types';
+import "server-only";
+import {
+  Products,
+  CountryCode,
+  TransactionsUpdateStatus,
+  type AccountBase,
+  type LinkTokenCreateRequest,
+  type RemovedTransaction,
+  type Transaction as PlaidApiTransaction,
+} from "plaid";
+import { Prisma, type PlaidItem } from "@prisma/client";
+import { prisma } from "./prismaClient";
+import { plaidClient, plaidErrorCode, plaidErrorMessage } from "./plaidClient";
+import { OWNER_ID } from "./owner";
+import { utcDayStart, utcDayEnd, ANALYTICS_TRANSACTION_LIMIT } from "./utils";
+import {
+  filterOutCreditCardPaymentsPartial,
+  NON_SPEND_CATEGORIES,
+} from "./chartUtils";
+import type {
+  ItemSyncResult,
+  SyncSummary,
+  TransactionFilters,
+  UpdateTransactionPayload,
+} from "@/types";
 
-const configuration = new Configuration({
-    basePath: PlaidEnvironments[process.env.PLAID_ENV as keyof typeof PlaidEnvironments || 'sandbox'],
-    baseOptions: {
-        headers: {
-            'PLAID-CLIENT-ID': process.env.PLAID_CLIENT_ID!,
-            'PLAID-SECRET': process.env.PLAID_SECRET!,
-        },
-    },
-});
+export const TRANSACTION_LIMITS = {
+  /** Default page size when a caller doesn't ask for one. */
+  DEFAULT: 1000,
+  /** Analytics views (dashboard, analytics tab, compare) load a whole range. */
+  ANALYTICS: ANALYTICS_TRANSACTION_LIMIT,
+} as const;
+const PAGINATION = { DEFAULT_OFFSET: 0 } as const;
 
-const plaidClient = new PlaidApi(configuration);
+/**
+ * Every account field that is safe to send to the browser. Anything that
+ * returns an account — directly or nested under a transaction — must select
+ * through this, never `include: { account: true }`, which would also carry the
+ * legacy `accessToken` column into the client payload.
+ */
+export const ACCOUNT_PUBLIC_SELECT = {
+  id: true,
+  plaidAccountId: true,
+  name: true,
+  officialName: true,
+  mask: true,
+  type: true,
+  subtype: true,
+  institutionId: true,
+  color: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.PlaidAccountSelect;
+
+/** Item fields safe for the client (status for the Cards page). No token. */
+const ITEM_PUBLIC_SELECT = {
+  id: true,
+  institutionName: true,
+  status: true,
+  errorCode: true,
+  lastSyncedAt: true,
+} satisfies Prisma.PlaidItemSelect;
+
+/** Plaid error codes that mean the user has to re-authenticate in Link. */
+const LOGIN_REQUIRED_CODES = new Set([
+  "ITEM_LOGIN_REQUIRED",
+  "PENDING_EXPIRATION",
+  "PENDING_DISCONNECT",
+]);
+
+/** Plaid's "2026-12-13" → the UTC-midnight instant we store dates as. */
+function plaidDate(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
+/**
+ * Columns Plaid owns. Refreshed on every sync even when the owner has edited
+ * the row, because they are raw enrichment the owner never edits.
+ */
+function plaidOwnedFields(t: PlaidApiTransaction) {
+  const counterparties = t.counterparties ?? [];
+  // Transaction-level website is null for some intermediated purchases where
+  // the merchant counterparty still carries it.
+  const merchantCounterparty = counterparties.find(
+    (c) => c.type === "merchant",
+  );
+
+  return {
+    currency: t.iso_currency_code ?? t.unofficial_currency_code ?? "USD",
+    categoryIcon: t.personal_finance_category_icon_url ?? null,
+    merchantCategoryCode: t.merchant_category_code ?? null,
+    merchantEntityId: t.merchant_entity_id ?? null,
+    website: t.website ?? merchantCounterparty?.website ?? null,
+    counterparties:
+      counterparties.length > 0
+        ? (counterparties as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+    pfcPrimary: t.personal_finance_category?.primary ?? null,
+    pfcDetailed: t.personal_finance_category?.detailed ?? null,
+    pfcConfidence: t.personal_finance_category?.confidence_level ?? null,
+    authorizedDate: t.authorized_date ? plaidDate(t.authorized_date) : null,
+    storeNumber: t.location?.store_number ?? null,
+    city: t.location?.city ?? null,
+    region: t.location?.region ?? null,
+    pendingTransactionId: t.pending_transaction_id ?? null,
+  };
+}
+
+/**
+ * Columns the owner can edit in the transaction modal. Taken from Plaid on
+ * create, and on later syncs only while the row has no userEditedAt.
+ */
+function editableFields(t: PlaidApiTransaction) {
+  return {
+    amount: t.amount,
+    date: plaidDate(t.date),
+    name: t.name,
+    merchantName: t.merchant_name ?? null,
+    category: t.personal_finance_category?.primary || "Uncategorized",
+    pending: t.pending,
+    paymentChannel: t.payment_channel,
+    // Plaid's (deprecated) transaction_type — previously this column was
+    // mistakenly filled with payment_channel.
+    transactionType: t.transaction_type ?? null,
+  };
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
+/** Runs fn over items with bounded concurrency (keeps the pool from flooding). */
+async function forEachLimited<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<unknown>,
+) {
+  for (const group of chunk(items, limit)) {
+    await Promise.all(group.map(fn));
+  }
+}
 
 export class PlaidService {
-    static async changeTransactionStatus(id: string) {
-        try {
-            const transaction = await prisma.plaidTransaction.findUnique({
-                where: { id },
-            });
-            if (!transaction) {
-                throw new Error('Transaction not found');
-            }
-            transaction.pending = !transaction.pending;
-            await prisma.plaidTransaction.update({
-                where: { id },
-                data: { pending: transaction.pending },
-            });
-            return transaction;
-        } catch (error) {
-            console.error('Error changing transaction status:', error);
-            throw error;
-        }
+  /**
+   * Updates a single transaction with the provided fields.
+   * This operates only on our local database copy and does not call Plaid.
+   * Marks the row as owner-edited so later syncs keep these values.
+   */
+  static async updateTransaction(
+    id: string,
+    updates: Partial<UpdateTransactionPayload>,
+  ) {
+    const existing = await prisma.plaidTransaction.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new Error("Transaction not found");
     }
 
-    /**
-     * Updates a single transaction with the provided fields.
-     * This operates only on our local database copy and does not call Plaid.
-     */
-    static async updateTransaction(
-        id: string,
-        updates: Partial<UpdateTransactionPayload>
-    ) {
-        try {
-            const existing = await prisma.plaidTransaction.findUnique({
-                where: { id },
-            });
+    const {
+      amount,
+      name,
+      merchantName,
+      category,
+      date,
+      pending,
+      paymentChannel,
+      transactionType,
+    } = updates;
 
-            if (!existing) {
-                throw new Error('Transaction not found');
-            }
-
-            const {
-                amount,
-                name,
-                merchantName,
-                category,
-                date,
-                pending,
-                paymentChannel,
-                transactionType,
-            } = updates;
-
-            const data: any = {};
-
-            if (typeof amount === 'number') {
-                data.amount = amount;
-            }
-            if (typeof name === 'string') {
-                data.name = name;
-            }
-            if (typeof merchantName === 'string') {
-                data.merchantName = merchantName;
-            }
-            if (typeof category === 'string') {
-                data.category = category;
-            }
-            if (typeof date === 'string') {
-                // Store as Date; caller should pass an ISO-like string (YYYY-MM-DD or full ISO).
-                data.date = new Date(date);
-            }
-            if (typeof pending === 'boolean') {
-                data.pending = pending;
-            }
-            if (typeof paymentChannel === 'string') {
-                data.paymentChannel = paymentChannel;
-            }
-            if (typeof transactionType === 'string') {
-                data.transactionType = transactionType;
-            }
-
-            if (Object.keys(data).length === 0) {
-                // Nothing to update; just return the existing record including its account
-                return await prisma.plaidTransaction.findUnique({
-                    where: { id },
-                    include: { account: true },
-                });
-            }
-
-            const updated = await prisma.plaidTransaction.update({
-                where: { id },
-                data,
-                include: { account: true },
-            });
-
-            return updated;
-        } catch (error) {
-            console.error('Error updating transaction:', error);
-            throw error;
-        }
+    const data: Prisma.PlaidTransactionUpdateInput = {};
+    if (typeof amount === "number" && Number.isFinite(amount)) {
+      data.amount = amount;
+    }
+    if (typeof name === "string") data.name = name;
+    if (typeof merchantName === "string") data.merchantName = merchantName;
+    if (typeof category === "string") data.category = category;
+    if (typeof date === "string" && date) data.date = utcDayStart(date);
+    if (typeof pending === "boolean") data.pending = pending;
+    if (typeof paymentChannel === "string") {
+      data.paymentChannel = paymentChannel;
+    }
+    if (typeof transactionType === "string") {
+      data.transactionType = transactionType;
     }
 
-    /**
-     * Deletes a single transaction from our local database.
-     */
-    static async deleteTransaction(id: string) {
-        try {
-            await prisma.plaidTransaction.delete({
-                where: { id },
-            });
-            return { success: true };
-        } catch (error) {
-            console.error('Error deleting transaction:', error);
-            throw error;
-        }
+    if (Object.keys(data).length > 0) {
+      data.userEditedAt = new Date();
     }
 
-    /**
-     * Creates a link token for Plaid Link integration
-     */
-    static async createLinkToken(): Promise<string> {
-        try {
-            const request = {
-                user: { client_user_id: 'user-id' },
-                client_name: 'Expense Tracker',
-                products: [Products.Transactions],
-                country_codes: [CountryCode.Us],
-                language: 'en',
-                webhook: process.env.PLAID_WEBHOOK_URL,
-            };
+    return prisma.plaidTransaction.update({
+      where: { id },
+      data,
+      include: { account: { select: ACCOUNT_PUBLIC_SELECT } },
+    });
+  }
 
-            const response = await plaidClient.linkTokenCreate(request);
+  /**
+   * Deletes a single transaction from our local database. A later sync only
+   * recreates it if Plaid reports it as newly added (e.g. after a cursor reset).
+   */
+  static async deleteTransaction(id: string) {
+    await prisma.plaidTransaction.delete({ where: { id } });
+    return { success: true };
+  }
 
-            // Store the link token in database
-            await prisma.plaidLinkToken.create({
-                data: {
-                    token: response.data.link_token,
-                    expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes
-                },
-            });
+  /**
+   * Creates a Link token. With `itemRef` (our PlaidItem.id) it opens Link in
+   * update mode to repair that login; otherwise it links a new institution.
+   */
+  static async createLinkToken(itemRef?: string): Promise<string> {
+    const base = {
+      user: { client_user_id: OWNER_ID || "owner" },
+      client_name: "Expense Tracker",
+      country_codes: [CountryCode.Us],
+      language: "en",
+      webhook: process.env.PLAID_WEBHOOK_URL,
+    };
 
-            return response.data.link_token;
-        } catch (error) {
-            console.error('Error creating link token:', error);
-            throw error;
-        }
+    let request: LinkTokenCreateRequest;
+    if (itemRef) {
+      const item = await prisma.plaidItem.findUnique({
+        where: { id: itemRef },
+      });
+      if (!item) throw new Error("Item not found");
+      // Update mode: access_token instead of products.
+      request = { ...base, access_token: item.accessToken };
+    } else {
+      request = {
+        ...base,
+        products: [Products.Transactions],
+        // Default is 90 days. 730 is the maximum; it only applies at link
+        // time, so it can't be raised later for an existing Item.
+        transactions: { days_requested: 730 },
+      };
     }
 
-    /**
-     * Exchanges a public token (from Plaid Link) for an access token
-     */
-    static async exchangePublicToken(publicToken: string): Promise<{ access_token: string; accounts: any[]; duplicateAccounts?: any[] }> {
-        try {
-            const response = await plaidClient.itemPublicTokenExchange({
-                public_token: publicToken,
-            });
+    const response = await plaidClient.linkTokenCreate(request);
+    return response.data.link_token;
+  }
 
-            const accessToken = response.data.access_token;
-            const itemId = response.data.item_id;
+  /**
+   * Exchanges a public token (from Plaid Link) for an access token, records
+   * the Item and its new accounts, and runs a first sync.
+   *
+   * Returns only client-safe account fields — never the access token.
+   */
+  static async exchangePublicToken(publicToken: string) {
+    const exchange = await plaidClient.itemPublicTokenExchange({
+      public_token: publicToken,
+    });
+    const accessToken = exchange.data.access_token;
+    const plaidItemId = exchange.data.item_id;
 
-            // Get item information to get institution_id
-            const itemResponse = await plaidClient.itemGet({
-                access_token: accessToken,
-            });
+    const [itemResponse, accountsResponse] = await Promise.all([
+      plaidClient.itemGet({ access_token: accessToken }),
+      plaidClient.accountsGet({ access_token: accessToken }),
+    ]);
+    const institutionId = itemResponse.data.item.institution_id || "unknown";
+    const institutionName = itemResponse.data.item.institution_name ?? null;
+    const plaidAccounts = accountsResponse.data.accounts;
 
-            const institutionId = itemResponse.data.item.institution_id || 'unknown';
+    // account_id is unique per Item, so re-linking the same card creates a
+    // new account_id. Match on institution + mask + name as well.
+    const known = await prisma.plaidAccount.findMany({
+      select: {
+        ...ACCOUNT_PUBLIC_SELECT,
+      },
+    });
+    const isDuplicate = (a: (typeof plaidAccounts)[number]) =>
+      known.find(
+        (k) =>
+          k.plaidAccountId === a.account_id ||
+          (!!a.mask &&
+            k.institutionId === institutionId &&
+            k.mask === a.mask &&
+            k.name === a.name),
+      );
 
-            // Get accounts for this access token
-            const accountsResponse = await plaidClient.accountsGet({
-                access_token: accessToken,
-            });
+    const duplicateAccounts = plaidAccounts
+      .map(isDuplicate)
+      .filter((k): k is (typeof known)[number] => !!k);
+    const newAccounts = plaidAccounts.filter((a) => !isDuplicate(a));
 
-            // Check for duplicate accounts before creating new ones
-            const duplicateAccounts = [];
-            const newAccounts = [];
-
-            for (const account of accountsResponse.data.accounts) {
-                const existingAccount = await prisma.plaidAccount.findUnique({
-                    where: {
-                        plaidAccountId: account.account_id,
-                    },
-                });
-
-                if (existingAccount) {
-                    console.log(`Duplicate account found: ${account.name} (${account.account_id})`);
-                    duplicateAccounts.push(existingAccount);
-                } else {
-                    console.log(`New account found: ${account.name} (${account.account_id})`);
-                    newAccounts.push(account);
-                }
-            }
-
-            console.log(`Total accounts: ${accountsResponse.data.accounts.length}, New: ${newAccounts.length}, Duplicates: ${duplicateAccounts.length}`);
-
-            // If all accounts are duplicates, return early with duplicate info
-            if (duplicateAccounts.length > 0 && newAccounts.length === 0) {
-                console.log('All accounts are duplicates, skipping database operations');
-                return {
-                    access_token: accessToken,
-                    accounts: [],
-                    duplicateAccounts: duplicateAccounts,
-                };
-            }
-
-            // If there are no accounts at all, return empty response
-            if (accountsResponse.data.accounts.length === 0) {
-                console.log('No accounts found, skipping database operations');
-                return {
-                    access_token: accessToken,
-                    accounts: [],
-                };
-            }
-
-            // Only create link token if we have new accounts to save
-            const linkToken = await prisma.plaidLinkToken.create({
-                data: {
-                    token: `link_${Date.now()}`, // Generate a unique token
-                    expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes
-                },
-            });
-
-            // Store only new accounts in database (duplicates are excluded)
-            console.log(`Creating ${newAccounts.length} new account records in database`);
-            const createdAccounts = await Promise.all(
-                newAccounts.map(async (account) => {
-                    return await prisma.plaidAccount.create({
-                        data: {
-                            plaidAccountId: account.account_id,
-                            name: account.name,
-                            mask: account.mask,
-                            type: account.type,
-                            subtype: account.subtype,
-                            institutionId: institutionId,
-                            linkTokenId: linkToken.id,
-                            accessToken: accessToken,
-                        },
-                    });
-                })
-            );
-
-            console.log(`Successfully processed: ${createdAccounts.length} new accounts, ${duplicateAccounts.length} duplicates skipped`);
-
-            // If we found duplicates during creation, update the response
-            if (duplicateAccounts.length > 0 && createdAccounts.length === 0) {
-                console.log('All accounts were duplicates, returning duplicate info');
-                return {
-                    access_token: accessToken,
-                    accounts: [],
-                    duplicateAccounts: duplicateAccounts,
-                };
-            }
-
-            return {
-                access_token: accessToken,
-                accounts: createdAccounts,
-                duplicateAccounts: duplicateAccounts.length > 0 ? duplicateAccounts : undefined,
-            };
-        } catch (error) {
-            console.error('Error exchanging public token:', error);
-            throw error;
-        }
+    if (newAccounts.length === 0) {
+      // Nothing new: don't keep (and keep paying for) a second Item.
+      await plaidClient
+        .itemRemove({ access_token: accessToken })
+        .catch((error) =>
+          console.error(
+            "Failed to remove duplicate Item:",
+            plaidErrorMessage(error),
+          ),
+        );
+      return { accounts: [], duplicateAccounts };
     }
 
-    /**
-     * Fetches all accounts from database
-     */
-    static async getAccounts() {
-        try {
-            const accounts = await prisma.plaidAccount.findMany({
-                orderBy: {
-                    name: 'asc',
-                },
-            });
+    const item = await prisma.plaidItem.create({
+      data: {
+        itemId: plaidItemId,
+        accessToken,
+        institutionId,
+        institutionName,
+      },
+    });
 
-            return accounts;
-        } catch (error) {
-            console.error('Error getting accounts:', error);
-            throw error;
-        }
+    const createdAccounts = await prisma.$transaction(
+      newAccounts.map((account) =>
+        prisma.plaidAccount.create({
+          data: {
+            plaidAccountId: account.account_id,
+            name: account.name,
+            officialName: account.official_name,
+            mask: account.mask,
+            type: account.type,
+            subtype: account.subtype,
+            institutionId,
+            itemRef: item.id,
+          },
+          select: ACCOUNT_PUBLIC_SELECT,
+        }),
+      ),
+    );
+
+    console.log(
+      `Linked ${institutionName ?? institutionId}: ${createdAccounts.length} new account(s), ${duplicateAccounts.length} already linked`,
+    );
+
+    // Right after linking Plaid usually reports NOT_READY and the
+    // SYNC_UPDATES_AVAILABLE webhook follows; syncing now is still cheap and
+    // picks up anything that is already available.
+    await this.syncItem(item);
+
+    return {
+      accounts: createdAccounts,
+      duplicateAccounts:
+        duplicateAccounts.length > 0 ? duplicateAccounts : undefined,
+    };
+  }
+
+  /**
+   * Fetches all accounts with their Item's connection status.
+   * Never selects an access token.
+   */
+  static async getAccounts() {
+    return prisma.plaidAccount.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        ...ACCOUNT_PUBLIC_SELECT,
+        item: { select: ITEM_PUBLIC_SELECT },
+      },
+    });
+  }
+
+  /**
+   * Updates the display color for an account
+   */
+  static async updateAccountColor(accountId: string, color: string) {
+    return prisma.plaidAccount.update({
+      where: { id: accountId },
+      data: { color },
+      select: ACCOUNT_PUBLIC_SELECT,
+    });
+  }
+
+  /**
+   * Gets a page of transactions plus aggregated spending stats.
+   */
+  static async getTransactionsWithStats(filters: TransactionFilters = {}) {
+    const where = this.buildWhereClause(filters);
+
+    const [transactions, total, stats] = await Promise.all([
+      // The list itself intentionally includes loan/card payments — only
+      // the stats aggregate below excludes them from "spending".
+      prisma.plaidTransaction.findMany({
+        where,
+        include: { account: { select: ACCOUNT_PUBLIC_SELECT } },
+        orderBy: this.buildOrderBy(filters),
+        take: filters.limit || TRANSACTION_LIMITS.DEFAULT,
+        skip: filters.offset || PAGINATION.DEFAULT_OFFSET,
+      }),
+
+      // Row count for pagination: every transaction the list can show.
+      prisma.plaidTransaction.count({ where }),
+
+      prisma.plaidTransaction.aggregate({
+        where: {
+          ...where,
+          amount: { gt: 0 }, // Only expenses
+          // Transfers and debt paydown aren't discretionary spending.
+          // Mirrors NON_SPEND_CATEGORIES / isCreditCardPayment in
+          // chartUtils.ts — kept as one shared list so the category
+          // strings can't drift out of sync between the two again.
+          NOT: { category: { in: Array.from(NON_SPEND_CATEGORIES) } },
+        },
+        _count: true,
+        _sum: { amount: true },
+        _avg: { amount: true },
+        _max: { amount: true },
+      }),
+    ]);
+
+    return {
+      transactions,
+      total,
+      stats: {
+        totalCount: stats._count,
+        totalSpending: Math.abs(Number(stats._sum.amount || 0)),
+        averageAmount: Math.abs(Number(stats._avg.amount || 0)),
+        largestAmount: Math.abs(Number(stats._max.amount || 0)),
+      },
+    };
+  }
+
+  /**
+   * Builds where clause for database queries
+   */
+  private static buildWhereClause(
+    filters: TransactionFilters,
+  ): Prisma.PlaidTransactionWhereInput {
+    const where: Prisma.PlaidTransactionWhereInput = {};
+
+    if (filters.accountIds && filters.accountIds.length > 0) {
+      where.accountId = { in: filters.accountIds };
+    } else if (filters.accountId) {
+      where.accountId = filters.accountId;
     }
 
-    /**
-     * Fetches transactions from database with optional filtering
-     */
-    static async getTransactions(filters: TransactionFilters = {}) {
-        try {
-            const where = this.buildWhereClause(filters);
-            const orderBy = this.buildOrderBy(filters);
-
-            const transactions = await prisma.plaidTransaction.findMany({
-                where,
-                include: {
-                    account: true,
-                },
-                orderBy,
-                take: filters.limit || TRANSACTION_LIMITS.DASHBOARD,
-                skip: filters.offset || PAGINATION.DEFAULT_OFFSET,
-            });
-
-            const total = await prisma.plaidTransaction.count({ where });
-
-            return {
-                transactions,
-                total,
-                hasMore: (filters.offset || PAGINATION.DEFAULT_OFFSET) + (filters.limit || TRANSACTION_LIMITS.DASHBOARD) < total,
-            };
-        } catch (error) {
-            console.error('Error getting transactions:', error);
-            throw error;
-        }
+    if (filters.startDate || filters.endDate) {
+      where.date = {
+        ...(filters.startDate && { gte: utcDayStart(filters.startDate) }),
+        ...(filters.endDate && { lte: utcDayEnd(filters.endDate) }),
+      };
     }
 
-    /**
-     * Gets transaction statistics with optional filtering
-     * Excludes credit card payments from spending calculations
-     */
-    static async getTransactionStats(filters: TransactionFilters = {}) {
-        try {
-            const where = this.buildWhereClause(filters);
-
-            // Get all transactions to filter out credit card payments
-            const allTransactionsRaw = await prisma.plaidTransaction.findMany({
-                where,
-                select: {
-                    id: true,
-                    amount: true,
-                    name: true,
-                    merchantName: true,
-                    category: true,
-                },
-            });
-            const allTransactions = allTransactionsRaw.map((t) => ({
-                ...t,
-                amount: Number(t.amount),
-            }));
-            // Filter out credit card payments (partial)
-            const filteredTransactions = filterOutCreditCardPaymentsPartial(allTransactions);
-            console.log(filteredTransactions);
-            // Calculate statistics on filtered transactions
-            const totalCount = filteredTransactions.length;
-
-            const totalSpending = filteredTransactions
-                .filter(t => t.amount > 0) // Only count expenses (positive amounts)
-                .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
-            const averageAmount = totalCount > 0 ? totalSpending / totalCount : 0;
-
-            // Get largest expense transaction
-            const largestTransaction = filteredTransactions
-                .filter(t => t.amount > 0) // Only expenses
-                .sort((a, b) => Math.abs(Number(b.amount)) - Math.abs(Number(a.amount)))[0];
-
-            const largestAmount = largestTransaction ? Math.abs(Number(largestTransaction.amount)) : 0;
-
-            return {
-                totalCount,
-                totalSpending,
-                averageAmount,
-                largestAmount,
-            };
-        } catch (error) {
-            console.error('Error getting transaction stats:', error);
-            throw error;
-        }
+    if (filters.category && filters.category !== "all") {
+      where.category = filters.category;
     }
 
-    /**
-     * Gets transactions with aggregated stats in a single optimized query
-     * Excludes credit card payments at database level
-     */
-    static async getTransactionsWithStats(filters: TransactionFilters = {}) {
-        try {
-            const where = this.buildWhereClause(filters);
-
-            // Single query to get transactions with aggregated stats
-            const [transactions, stats] = await Promise.all([
-                prisma.plaidTransaction.findMany({
-                    where: {
-                        ...where,
-                        // Exclude credit card payments at database level
-                        // NOT: {
-                        //     AND: [
-                        //         { name: { contains: 'INTERNET PAYMENT - THANK YOU', mode: 'insensitive' } },
-                        //         { merchantName: null },
-                        //         { category: 'LOAN_PAYMENTS' }
-                        //     ]
-                        // }
-                    },
-                    include: { account: true },
-                    orderBy: this.buildOrderBy(filters),
-                    take: filters.limit || TRANSACTION_LIMITS.DASHBOARD,
-                    skip: filters.offset || PAGINATION.DEFAULT_OFFSET,
-                }),
-
-                // Get stats in a single aggregation query
-                prisma.plaidTransaction.aggregate({
-                    where: {
-                        ...where,
-                        amount: { gt: 0 }, // Only expenses
-                        NOT: {
-                            AND: [
-                                { name: { contains: 'INTERNET PAYMENT - THANK YOU', mode: 'insensitive' } },
-                                { merchantName: null },
-                                { category: 'LOAN_PAYMENT' }
-                            ]
-                        }
-                    },
-                    _count: true,
-                    _sum: { amount: true },
-                    _avg: { amount: true },
-                    _max: { amount: true }
-                })
-            ]);
-
-            console.log('getTransactionsWithStats - stats:', stats);
-            console.log('getTransactionsWithStats - transactions count:', transactions.length);
-
-            return {
-                transactions,
-                stats: {
-                    totalCount: stats._count,
-                    totalSpending: Math.abs(Number(stats._sum.amount || 0)),
-                    averageAmount: Math.abs(Number(stats._avg.amount || 0)),
-                    largestAmount: Math.abs(Number(stats._max.amount || 0))
-                }
-            };
-        } catch (error) {
-            console.error('Error getting transactions with stats:', error);
-            throw error;
-        }
+    if (filters.search) {
+      where.OR = [
+        { name: { contains: filters.search, mode: "insensitive" } },
+        { merchantName: { contains: filters.search, mode: "insensitive" } },
+      ];
     }
 
-    /**
-     * Fetches all transactions from Plaid with proper pagination handling
-     * This method handles the 100 transaction limit by making multiple API calls
-     * 
-     * @param accessToken - Plaid access token for the account
-     * @param startDate - Start date in YYYY-MM-DD format
-     * @param endDate - End date in YYYY-MM-DD format
-     * @param accountIds - Optional array of specific account IDs to fetch
-     * @returns Promise<Array> - Array of all transactions
-     */
-    static async fetchAllTransactions(
-        accessToken: string,
-        startDate: string,
-        endDate: string,
-        accountIds?: string[]
-    ): Promise<any[]> {
-        const allTransactions: any[] = [];
-        let offset = 0;
-        const count = 500; // Use maximum count to minimize API calls
+    if (filters.status && filters.status !== "all") {
+      where.pending = filters.status === "pending";
+    }
+
+    return where;
+  }
+
+  /**
+   * Builds order by clause for database queries
+   */
+  private static buildOrderBy(
+    filters: TransactionFilters,
+  ): Prisma.PlaidTransactionOrderByWithRelationInput[] {
+    const direction = filters.sortOrder;
+    // id as a tiebreaker keeps paging stable across rows that share a date.
+    switch (filters.sortBy) {
+      case "amount":
+        return [{ amount: direction || "desc" }, { id: "asc" }];
+      case "name":
+        return [{ name: direction || "asc" }, { id: "asc" }];
+      case "date":
+      default:
+        return [{ date: direction || "desc" }, { id: "asc" }];
+    }
+  }
+
+  /**
+   * Gets all unique categories from transactions with optional filtering
+   * Excludes credit card payments from spending calculations
+   */
+  static async getCategories(filters: TransactionFilters = {}) {
+    const where = this.buildWhereClause({
+      accountId: filters.accountId,
+      accountIds: filters.accountIds,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+    });
+
+    const rows = await prisma.plaidTransaction.findMany({
+      where: { ...where, amount: { gt: 0 } },
+      select: {
+        id: true,
+        amount: true,
+        name: true,
+        merchantName: true,
+        category: true,
+      },
+    });
+
+    const filteredTransactions = filterOutCreditCardPaymentsPartial(
+      rows.map((t) => ({ ...t, amount: Number(t.amount) })),
+    );
+
+    const categoryMap = new Map<
+      string,
+      { count: number; totalAmount: number }
+    >();
+    filteredTransactions.forEach((transaction) => {
+      const category = transaction.category || "Uncategorized";
+      const current = categoryMap.get(category) || {
+        count: 0,
+        totalAmount: 0,
+      };
+      categoryMap.set(category, {
+        count: current.count + 1,
+        totalAmount: current.totalAmount + Math.abs(transaction.amount),
+      });
+    });
+
+    return Array.from(categoryMap.entries())
+      .map(([category, stats]) => ({
+        category,
+        count: stats.count,
+        totalAmount: stats.totalAmount,
+        averageAmount: stats.count > 0 ? stats.totalAmount / stats.count : 0,
+      }))
+      .sort((a, b) => b.totalAmount - a.totalAmount);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sync
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Syncs every linked Item (or just one, by our PlaidItem.id) through
+   * /transactions/sync. Per-Item failures are recorded on the Item and
+   * reported in the summary instead of being swallowed.
+   */
+  static async syncTransactions(itemRef?: string): Promise<SyncSummary> {
+    await this.migrateLegacyAccounts();
+
+    const items = await prisma.plaidItem.findMany({
+      where: itemRef ? { id: itemRef } : undefined,
+      orderBy: { createdAt: "asc" },
+    });
+
+    const results: ItemSyncResult[] = [];
+    for (const item of items) {
+      results.push(await this.syncItem(item));
+    }
+
+    return { ok: results.every((r) => r.ok), items: results };
+  }
+
+  /**
+   * Accounts linked before PlaidItem existed carry their own accessToken and
+   * no itemRef. Group them by token, look the Item up once, and attach them.
+   * Runs before every sync, so it heals production automatically and is a
+   * no-op once every account has an Item.
+   */
+  private static async migrateLegacyAccounts() {
+    const legacy = await prisma.plaidAccount.findMany({
+      where: { itemRef: null, accessToken: { not: null } },
+      select: { id: true, accessToken: true },
+    });
+    if (legacy.length === 0) return;
+
+    const tokens = Array.from(
+      new Set(legacy.map((a) => a.accessToken as string)),
+    );
+
+    for (const accessToken of tokens) {
+      try {
+        const { data } = await plaidClient.itemGet({
+          access_token: accessToken,
+        });
+        const item = await prisma.plaidItem.upsert({
+          where: { itemId: data.item.item_id },
+          create: {
+            itemId: data.item.item_id,
+            accessToken,
+            institutionId: data.item.institution_id || "unknown",
+            institutionName: data.item.institution_name ?? null,
+          },
+          update: {},
+        });
+
+        await prisma.plaidAccount.updateMany({
+          where: { accessToken, itemRef: null },
+          data: { itemRef: item.id },
+        });
+
+        // Backfill the card's product name. Fails harmlessly when the Item
+        // needs re-authentication; the next successful sync can't fill it,
+        // but a re-link will.
+        try {
+          const accounts = await plaidClient.accountsGet({
+            access_token: accessToken,
+          });
+          await Promise.all(
+            accounts.data.accounts.map((a) =>
+              prisma.plaidAccount.updateMany({
+                where: { plaidAccountId: a.account_id },
+                data: { officialName: a.official_name },
+              }),
+            ),
+          );
+        } catch (error) {
+          console.warn(
+            "Could not backfill official account names:",
+            plaidErrorMessage(error),
+          );
+        }
+
+        console.log(
+          `Migrated legacy accounts to Item ${data.item.institution_name ?? data.item.item_id}`,
+        );
+      } catch (error) {
+        console.error(
+          "Failed to migrate legacy accounts for an access token:",
+          plaidErrorMessage(error),
+        );
+      }
+    }
+  }
+
+  /**
+   * Pulls every page of updates since the Item's cursor. Plaid requires the
+   * whole loop to restart from the original cursor if the data changes
+   * mid-pagination, so nothing is written until the loop completes.
+   */
+  private static async fetchSyncUpdates(
+    accessToken: string,
+    cursor: string | null,
+  ) {
+    for (let attempt = 1; ; attempt++) {
+      const added: PlaidApiTransaction[] = [];
+      const modified: PlaidApiTransaction[] = [];
+      const removed: RemovedTransaction[] = [];
+      let nextCursor = cursor ?? undefined;
+      let updateStatus: TransactionsUpdateStatus | undefined;
+      let accounts: AccountBase[] = [];
+
+      try {
         let hasMore = true;
-        let retryCount = 0;
-        const maxRetries = 2;
-        let totalExpected = 0;
-        let batchCount = 0;
-
-        console.log(`Starting paginated transaction fetch for date range: ${startDate} to ${endDate}`);
-        if (accountIds && accountIds.length > 0) {
-            console.log(`Fetching for specific accounts: ${accountIds.join(', ')}`);
+        while (hasMore) {
+          const { data } = await plaidClient.transactionsSync({
+            access_token: accessToken,
+            cursor: nextCursor,
+            count: 500,
+          });
+          added.push(...data.added);
+          modified.push(...data.modified);
+          removed.push(...data.removed);
+          hasMore = data.has_more;
+          nextCursor = data.next_cursor;
+          updateStatus = data.transactions_update_status;
+          accounts = data.accounts ?? accounts;
         }
-
-        while (hasMore && retryCount < maxRetries) {
-            try {
-                batchCount++;
-                console.log(`Fetching transactions batch #${batchCount}: offset=${offset}, count=${count}`);
-
-                const response = await plaidClient.transactionsGet({
-                    access_token: accessToken,
-                    start_date: startDate,
-                    end_date: endDate,
-                    options: {
-                        include_personal_finance_category: true,
-                        account_ids: accountIds,
-                        count,
-                        offset,
-                    },
-                });
-
-                const transactions = response.data.transactions;
-                const totalTransactions = response.data.total_transactions;
-
-                // Set total expected on first batch
-                if (batchCount === 1) {
-                    totalExpected = totalTransactions;
-                    console.log(`Total transactions available: ${totalExpected}`);
-                }
-
-                console.log(`Received ${transactions.length} transactions (total: ${totalTransactions}, offset: ${offset}, progress: ${allTransactions.length + transactions.length}/${totalExpected})`);
-
-                // Add transactions to our collection
-                allTransactions.push(...transactions);
-
-                // Check if we've received all transactions
-                if (transactions.length === 0 || allTransactions.length >= totalTransactions) {
-                    hasMore = false;
-                    console.log(`Completed transaction fetch. Total fetched: ${allTransactions.length}/${totalExpected} in ${batchCount} batches`);
-                } else {
-                    // Move to next batch
-                    offset += count;
-
-                    // Safety check to prevent infinite loops
-                    if (offset > 10000) {
-                        console.warn('Reached maximum offset limit (10,000), stopping pagination');
-                        hasMore = false;
-                    }
-                }
-
-                // Reset retry count on successful request
-                retryCount = 0;
-
-                // Add a small delay to be respectful to Plaid's API
-                if (hasMore) {
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                }
-
-            } catch (error) {
-                retryCount++;
-                console.error(`Error fetching transactions batch #${batchCount} (attempt ${retryCount}/${maxRetries}):`, error);
-
-                // Enhanced error logging for Plaid API errors
-                if (error && typeof error === 'object' && 'response' in error) {
-                    const plaidError = error as any;
-                    console.error('Plaid API Error Details:', {
-                        status: plaidError.response?.status,
-                        statusText: plaidError.response?.statusText,
-                        data: plaidError.response?.data,
-                        headers: plaidError.response?.headers,
-                    });
-                }
-
-                if (retryCount >= maxRetries) {
-                    console.error('Max retries reached, stopping pagination');
-                    throw new Error(`Failed to fetch transactions after ${maxRetries} attempts: ${error instanceof Error ? error.message : 'Unknown error'}`);
-                }
-
-                // Wait before retrying (exponential backoff)
-                const delay = Math.min(1000 * Math.pow(2, retryCount - 1), 5000);
-                console.log(`Retrying in ${delay}ms...`);
-                await new Promise(resolve => setTimeout(resolve, delay));
-            }
+        return {
+          added,
+          modified,
+          removed,
+          nextCursor,
+          updateStatus,
+          accounts,
+        };
+      } catch (error) {
+        if (
+          plaidErrorCode(error) ===
+            "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" &&
+          attempt < 3
+        ) {
+          console.warn("Transactions changed mid-pagination; restarting sync");
+          continue;
         }
+        throw error;
+      }
+    }
+  }
 
-        console.log(`Successfully fetched ${allTransactions.length} total transactions in ${batchCount} batches`);
-        return allTransactions;
+  /**
+   * Syncs one Item and records its status. Never throws for Plaid errors —
+   * the failure is stored on the Item and returned in the result.
+   */
+  static async syncItem(item: PlaidItem): Promise<ItemSyncResult> {
+    const result: ItemSyncResult = {
+      itemId: item.id,
+      institutionName: item.institutionName,
+      ok: false,
+      added: 0,
+      modified: 0,
+      removed: 0,
+      stalePendingDeleted: 0,
+      postedNotReturned: 0,
+    };
+
+    try {
+      const accounts = await prisma.plaidAccount.findMany({
+        where: { itemRef: item.id },
+        select: { id: true, plaidAccountId: true },
+      });
+      const accountMap = new Map(
+        accounts.map((a) => [a.plaidAccountId, a.id]),
+      );
+
+      const isInitialSync = !item.cursor;
+      const updates = await this.fetchSyncUpdates(
+        item.accessToken,
+        item.cursor,
+      );
+
+      // Brand-new Item with no data yet: don't advance the cursor or
+      // reconcile against an empty result.
+      if (
+        updates.updateStatus === TransactionsUpdateStatus.NotReady &&
+        updates.added.length === 0 &&
+        updates.modified.length === 0 &&
+        updates.removed.length === 0
+      ) {
+        result.ok = true;
+        return result;
+      }
+
+      await this.refreshAccountDetails(updates.accounts);
+
+      const applied = await this.applySyncUpdates(updates, accountMap);
+      Object.assign(result, applied);
+
+      if (isInitialSync && updates.added.length > 0) {
+        Object.assign(
+          result,
+          await this.reconcileInitialSync(
+            accounts.map((a) => a.id),
+            updates.added,
+          ),
+        );
+      }
+
+      await prisma.plaidItem.update({
+        where: { id: item.id },
+        data: {
+          cursor: updates.nextCursor ?? item.cursor,
+          lastSyncedAt: new Date(),
+          status: "OK",
+          errorCode: null,
+        },
+      });
+
+      result.ok = true;
+      console.log(
+        `Synced ${item.institutionName ?? item.itemId}: +${result.added} ~${result.modified} -${result.removed}` +
+          (isInitialSync
+            ? `, ${result.stalePendingDeleted} stale pending removed, ${result.postedNotReturned} posted rows not returned by Plaid`
+            : ""),
+      );
+    } catch (error) {
+      const code = plaidErrorCode(error);
+      result.error = plaidErrorMessage(error);
+      console.error(
+        `Sync failed for ${item.institutionName ?? item.itemId}:`,
+        result.error,
+      );
+      if (code) {
+        await prisma.plaidItem
+          .update({
+            where: { id: item.id },
+            data: {
+              status: LOGIN_REQUIRED_CODES.has(code)
+                ? "LOGIN_REQUIRED"
+                : "ERROR",
+              errorCode: code,
+            },
+          })
+          .catch(() => undefined);
+      }
     }
 
-    /**
-     * Builds where clause for database queries
-     */
-    private static buildWhereClause(filters: TransactionFilters) {
-        const where: any = {};
+    return result;
+  }
 
-        if (filters.accountIds && filters.accountIds.length > 0) {
-            where.accountId = { in: filters.accountIds };
-        } else if (filters.accountId) {
-            where.accountId = filters.accountId;
-        }
+  /**
+   * /transactions/sync returns the Item's accounts on every call. Use them to
+   * keep the card's product name current — free, and it covers accounts whose
+   * Item couldn't be read during the legacy migration (e.g. a broken login
+   * that was later reconnected).
+   */
+  private static async refreshAccountDetails(accounts: AccountBase[]) {
+    await Promise.all(
+      accounts
+        .filter((a) => a.official_name)
+        .map((a) =>
+          prisma.plaidAccount.updateMany({
+            where: {
+              plaidAccountId: a.account_id,
+              // NULL never equals anything in SQL, so match it explicitly.
+              OR: [
+                { officialName: null },
+                { officialName: { not: a.official_name } },
+              ],
+            },
+            data: { officialName: a.official_name },
+          }),
+        ),
+    );
+  }
 
-        if (filters.startDate) {
-            where.date = { ...where.date, gte: createLocalDate(filters.startDate, false) };
-        }
-
-        if (filters.endDate) {
-            where.date = { ...where.date, lte: createLocalDate(filters.endDate, true) };
-        }
-
-        if (filters.category && filters.category !== 'all') {
-            where.category = filters.category;
-        }
-
-        if (filters.search) {
-            where.OR = [
-                { name: { contains: filters.search, mode: 'insensitive' } },
-                { merchantName: { contains: filters.search, mode: 'insensitive' } }
-            ];
-        }
-
-        if (filters.status && filters.status !== 'all') {
-            where.pending = filters.status === 'pending';
-        }
-
-        return where;
+  /**
+   * Writes one batch of /transactions/sync updates.
+   * - added: created (or refreshed if the row already exists).
+   * - modified: updated only if the row still exists, so a transaction the
+   *   owner deleted is not resurrected.
+   * - removed: deleted.
+   * Rows with userEditedAt keep their editable columns; Plaid-owned
+   * enrichment (MCC, website, PFC, …) is always refreshed.
+   */
+  private static async applySyncUpdates(
+    updates: {
+      added: PlaidApiTransaction[];
+      modified: PlaidApiTransaction[];
+      removed: RemovedTransaction[];
+    },
+    accountMap: Map<string, string>,
+  ) {
+    // Later entries win if Plaid sends the same id twice across pages.
+    const incoming = new Map<
+      string,
+      { t: PlaidApiTransaction; isAdded: boolean }
+    >();
+    for (const t of updates.added) {
+      if (accountMap.has(t.account_id)) {
+        incoming.set(t.transaction_id, { t, isAdded: true });
+      }
+    }
+    for (const t of updates.modified) {
+      if (accountMap.has(t.account_id)) {
+        const prev = incoming.get(t.transaction_id);
+        incoming.set(t.transaction_id, { t, isAdded: prev?.isAdded ?? false });
+      }
     }
 
-    /**
-     * Builds order by clause for database queries
-     */
-    private static buildOrderBy(filters: TransactionFilters) {
-        let orderBy: any = {};
-
-        if (filters.sortBy) {
-            switch (filters.sortBy) {
-                case 'date':
-                    orderBy.date = filters.sortOrder || 'desc';
-                    break;
-                case 'amount':
-                    orderBy.amount = filters.sortOrder || 'desc';
-                    break;
-                case 'name':
-                    orderBy.name = filters.sortOrder || 'asc';
-                    break;
-                default:
-                    orderBy.date = 'desc';
-            }
-        } else {
-            orderBy.date = 'desc';
-        }
-
-        return orderBy;
+    const ids = Array.from(incoming.keys());
+    const existing = new Map<string, { userEditedAt: Date | null }>();
+    for (const group of chunk(ids, 1000)) {
+      const rows = await prisma.plaidTransaction.findMany({
+        where: { plaidTransactionId: { in: group } },
+        select: { plaidTransactionId: true, userEditedAt: true },
+      });
+      rows.forEach((r) => existing.set(r.plaidTransactionId, r));
     }
 
-    /**
-     * Gets all unique categories from transactions with optional filtering
-     * Excludes credit card payments from spending calculations
-     */
-    static async getCategories(filters: TransactionFilters = {}) {
-        try {
-            const whereClause: any = {};
-
-            // Add account filter if specified
-            if (filters.accountIds && filters.accountIds.length > 0) {
-                whereClause.accountId = { in: filters.accountIds };
-            } else if (filters.accountId) {
-                whereClause.accountId = filters.accountId;
-            }
-
-            // Add date range filters if specified
-            if (filters.startDate || filters.endDate) {
-                whereClause.date = {};
-                if (filters.startDate) {
-                    whereClause.date.gte = createLocalDate(filters.startDate, false);
-                }
-                if (filters.endDate) {
-                    whereClause.date.lte = createLocalDate(filters.endDate, true);
-                }
-            }
-
-            // Get all transactions to filter out credit card payments
-            const allCategoryTransactionsRaw = await prisma.plaidTransaction.findMany({
-                where: whereClause,
-                select: {
-                    id: true,
-                    amount: true,
-                    name: true,
-                    merchantName: true,
-                    category: true,
-                },
-            });
-            const allCategoryTransactions = allCategoryTransactionsRaw.map((t) => ({
-                ...t,
-                amount: Number(t.amount),
-            }));
-            // Filter out credit card payments (partial)
-            const filteredTransactions = filterOutCreditCardPaymentsPartial(allCategoryTransactions);
-
-            // Group by category and calculate statistics
-            const categoryMap = new Map<string, { count: number; totalAmount: number }>();
-
-            filteredTransactions.forEach(transaction => {
-                if (transaction.amount > 0) { // Only count expenses
-                    const category = transaction.category || 'Uncategorized';
-                    const current = categoryMap.get(category) || { count: 0, totalAmount: 0 };
-
-                    categoryMap.set(category, {
-                        count: current.count + 1,
-                        totalAmount: current.totalAmount + Math.abs(Number(transaction.amount))
-                    });
-                }
-            });
-
-            // Transform the results into the expected format
-            const categories = Array.from(categoryMap.entries()).map(([category, stats]) => ({
-                category,
-                count: stats.count,
-                totalAmount: stats.totalAmount,
-                averageAmount: stats.count > 0 ? stats.totalAmount / stats.count : 0,
-            }));
-
-            // Sort by total amount descending
-            categories.sort((a, b) => b.totalAmount - a.totalAmount);
-
-            return categories;
-        } catch (error) {
-            console.error('Error getting categories:', error);
-            throw error;
-        }
+    // When a pending transaction the owner edited posts, Plaid issues a new
+    // transaction_id. Carry the owner's labels across to the posted row.
+    const pendingIds = Array.from(incoming.values())
+      .map(({ t }) => t.pending_transaction_id)
+      .filter((id): id is string => !!id);
+    const editedPending = new Map<
+      string,
+      { name: string; merchantName: string | null; category: string }
+    >();
+    for (const group of chunk(pendingIds, 1000)) {
+      const rows = await prisma.plaidTransaction.findMany({
+        where: {
+          plaidTransactionId: { in: group },
+          userEditedAt: { not: null },
+        },
+        select: {
+          plaidTransactionId: true,
+          name: true,
+          merchantName: true,
+          category: true,
+        },
+      });
+      rows.forEach((r) => editedPending.set(r.plaidTransactionId, r));
     }
 
-    /**
-     * Syncs transactions for all active accounts
-     */
-    static async syncTransactions() {
-        try {
-            console.log('Starting transaction sync...');
+    const toCreate: Prisma.PlaidTransactionCreateManyInput[] = [];
+    const toUpdate: Array<{
+      plaidTransactionId: string;
+      data: Prisma.PlaidTransactionUpdateManyMutationInput;
+    }> = [];
 
-            const accounts = await prisma.plaidAccount.findMany();
+    let added = 0;
+    let modified = 0;
 
-            for (const account of accounts) {
-                await this.syncAccountTransactions(account);
-            }
-
-            console.log('Transaction sync completed');
-        } catch (error) {
-            console.error('Error syncing transactions:', error);
-            throw error;
-        }
+    for (const [id, { t, isAdded }] of incoming) {
+      const row = existing.get(id);
+      if (row) {
+        toUpdate.push({
+          plaidTransactionId: id,
+          data: row.userEditedAt
+            ? plaidOwnedFields(t)
+            : { ...editableFields(t), ...plaidOwnedFields(t) },
+        });
+        if (isAdded) added++;
+        else modified++;
+      } else if (isAdded) {
+        const carried = t.pending_transaction_id
+          ? editedPending.get(t.pending_transaction_id)
+          : undefined;
+        toCreate.push({
+          plaidTransactionId: id,
+          accountId: accountMap.get(t.account_id)!,
+          ...editableFields(t),
+          ...plaidOwnedFields(t),
+          ...(carried && {
+            name: carried.name,
+            merchantName: carried.merchantName,
+            category: carried.category,
+            userEditedAt: new Date(),
+          }),
+        });
+        added++;
+      }
+      // Modified but no longer in our DB: the owner deleted it. Leave it out.
     }
 
-    /**
-     * Syncs transactions for a single account
-     */
-    private static async syncAccountTransactions(account: any) {
-        try {
-            // Get the last transaction date for this account
-            const lastTransaction = await prisma.plaidTransaction.findFirst({
-                where: {
-                    accountId: account.id,
-                },
-                orderBy: {
-                    date: 'desc',
-                },
-            });
-
-            const startDate = lastTransaction
-                ? toDateString(new Date(lastTransaction.date))
-                : getCurrentYearRange().startDate; // Use start of current year for new accounts
-
-            const endDate = toDateString(new Date());
-
-            // Fetch all transactions from Plaid using pagination
-            const transactions = await this.fetchAllTransactions(
-                account.accessToken,
-                startDate,
-                endDate,
-                [account.plaidAccountId]
-            );
-
-            // Save new transactions to database
-            for (const transaction of transactions) {
-                await prisma.plaidTransaction.upsert({
-                    where: {
-                        plaidTransactionId: transaction.transaction_id,
-                    },
-                    update: {
-                        amount: transaction.amount,
-                        name: transaction.name,
-                        merchantName: transaction.merchant_name,
-                        category: transaction.personal_finance_category?.primary || "Uncategorized",
-                        categoryIcon: transaction.personal_finance_category_icon_url || "",
-                        pending: transaction.pending,
-                        paymentChannel: transaction.payment_channel,
-                        transactionType: transaction.payment_channel,
-                        updatedAt: new Date(),
-                    },
-                    create: {
-                        plaidTransactionId: transaction.transaction_id,
-                        accountId: account.id,
-                        amount: transaction.amount,
-                        date: new Date(transaction.date),
-                        name: transaction.name,
-                        merchantName: transaction.merchant_name,
-                        category: transaction.personal_finance_category?.primary || "Uncategorized",
-                        categoryIcon: transaction.personal_finance_category_icon_url || "",
-                        pending: transaction.pending,
-                        paymentChannel: transaction.payment_channel,
-                        transactionType: transaction.payment_channel,
-                    },
-                });
-            }
-
-            console.log(`Synced ${transactions.length} transactions for account ${account.name}`);
-        } catch (error) {
-            console.error(`Error syncing transactions for account ${account.name}:`, error);
-        }
+    for (const group of chunk(toCreate, 500)) {
+      await prisma.plaidTransaction.createMany({
+        data: group,
+        skipDuplicates: true,
+      });
     }
 
-    /**
-     * Handles Plaid webhooks
-     */
-    static async handleWebhook(webhookData: any) {
-        try {
-            console.log('Processing webhook:', webhookData);
+    await forEachLimited(toUpdate, 10, ({ plaidTransactionId, data }) =>
+      prisma.plaidTransaction.updateMany({
+        where: { plaidTransactionId },
+        data,
+      }),
+    );
 
-            if (webhookData.webhook_type === 'TRANSACTIONS') {
-                if (webhookData.webhook_code === 'INITIAL_UPDATE' ||
-                    webhookData.webhook_code === 'HISTORICAL_UPDATE' ||
-                    webhookData.webhook_code === 'DEFAULT_UPDATE') {
-
-                    // Trigger transaction sync
-                    await this.syncTransactions();
-                }
-            }
-
-            return { message: 'Webhook processed successfully' };
-        } catch (error) {
-            console.error('Error handling webhook:', error);
-            throw error;
-        }
+    let removed = 0;
+    const removedIds = updates.removed.map((r) => r.transaction_id);
+    for (const group of chunk(removedIds, 1000)) {
+      const res = await prisma.plaidTransaction.deleteMany({
+        where: { plaidTransactionId: { in: group } },
+      });
+      removed += res.count;
     }
 
-    /**
-     * Unlinks an account and deletes all associated transactional data
-     */
-    static async unlinkAccount(accountId: string) {
-        try {
-            console.log(`Starting unlink process for account: ${accountId}`);
+    return { added, modified, removed };
+  }
 
-            // Validate account ID format
-            if (!accountId || typeof accountId !== 'string' || accountId.trim() === '') {
-                throw new Error('Invalid account ID provided');
-            }
-
-            // First, verify the account exists
-            const account = await prisma.plaidAccount.findUnique({
-                where: { id: accountId },
-                include: {
-                    transactions: true,
-                },
-            });
-
-            if (!account) {
-                throw new Error('Account not found');
-            }
-
-            console.log(`Found account: ${account.name} with ${account.transactions.length} transactions`);
-
-            // Use a transaction to ensure data consistency
-            const result = await prisma.$transaction(async (tx) => {
-                // Delete all transactions associated with this account
-                const deleteTransactionsResult = await tx.plaidTransaction.deleteMany({
-                    where: { accountId: accountId },
-                });
-
-                console.log(`Deleted ${deleteTransactionsResult.count} transactions for account ${account.name}`);
-
-                // Delete the account itself
-                const deletedAccount = await tx.plaidAccount.delete({
-                    where: { id: accountId },
-                });
-
-                console.log(`Successfully unlinked account: ${deletedAccount.name}`);
-
-                // Check if this was the last account for this link token
-                const remainingAccounts = await tx.plaidAccount.findMany({
-                    where: { linkTokenId: account.linkTokenId },
-                });
-
-                // If no accounts remain for this link token, clean up the link token
-                if (remainingAccounts.length === 0) {
-                    await tx.plaidLinkToken.delete({
-                        where: { id: account.linkTokenId },
-                    });
-                    console.log(`Cleaned up orphaned link token: ${account.linkTokenId}`);
-                }
-
-                return {
-                    success: true,
-                    message: `Successfully unlinked account: ${deletedAccount.name}`,
-                    deletedTransactions: deleteTransactionsResult.count,
-                    accountName: deletedAccount.name,
-                };
-            });
-
-            return result;
-        } catch (error) {
-            console.error('Error unlinking account:', error);
-            throw error;
-        }
+  /**
+   * A first sync replays the Item's full history. The old /transactions/get
+   * sync never deleted anything, so a pending row whose posted version came
+   * in under a new transaction_id was left behind and double-counted.
+   *
+   * Those stale *pending* rows (not returned by the full replay) are deleted.
+   * Posted rows that weren't returned are only counted and logged: they are
+   * candidates for review, not something to delete automatically.
+   */
+  private static async reconcileInitialSync(
+    accountIds: string[],
+    added: PlaidApiTransaction[],
+  ) {
+    if (accountIds.length === 0) {
+      return { stalePendingDeleted: 0, postedNotReturned: 0 };
     }
 
-    /**
-     * Unlinks multiple accounts by their IDs
-     */
-    static async unlinkAccounts(accountIds: string[]) {
-        try {
-            console.log(`Starting bulk unlink process for ${accountIds.length} accounts`);
+    const seen = new Set(added.map((t) => t.transaction_id));
+    const rows = await prisma.plaidTransaction.findMany({
+      where: { accountId: { in: accountIds } },
+      select: { id: true, plaidTransactionId: true, pending: true },
+    });
+    const missing = rows.filter((r) => !seen.has(r.plaidTransactionId));
+    const stalePending = missing.filter((r) => r.pending).map((r) => r.id);
 
-            // Validate input
-            if (!Array.isArray(accountIds) || accountIds.length === 0) {
-                throw new Error('Invalid account IDs array provided');
-            }
-
-            // Filter out invalid account IDs
-            const validAccountIds = accountIds.filter(id =>
-                id && typeof id === 'string' && id.trim() !== ''
-            );
-
-            if (validAccountIds.length === 0) {
-                throw new Error('No valid account IDs provided');
-            }
-
-            if (validAccountIds.length !== accountIds.length) {
-                console.warn(`Filtered out ${accountIds.length - validAccountIds.length} invalid account IDs`);
-            }
-
-            const results = [];
-            const errors = [];
-
-            for (const accountId of validAccountIds) {
-                try {
-                    const result = await this.unlinkAccount(accountId);
-                    results.push(result);
-                } catch (error) {
-                    console.error(`Failed to unlink account ${accountId}:`, error);
-                    errors.push({ accountId, error: error instanceof Error ? error.message : 'Unknown error' });
-                }
-            }
-
-            return {
-                success: errors.length === 0,
-                results,
-                errors,
-                totalProcessed: validAccountIds.length,
-                successful: results.length,
-                failed: errors.length,
-            };
-        } catch (error) {
-            console.error('Error in bulk unlink process:', error);
-            throw error;
-        }
+    let stalePendingDeleted = 0;
+    for (const group of chunk(stalePending, 1000)) {
+      const res = await prisma.plaidTransaction.deleteMany({
+        where: { id: { in: group }, pending: true },
+      });
+      stalePendingDeleted += res.count;
     }
-} 
+
+    return {
+      stalePendingDeleted,
+      postedNotReturned: missing.length - stalePending.length,
+    };
+  }
+
+  /**
+   * Handles a verified Plaid webhook. Returns whether transaction data
+   * changed, so the caller knows whether to re-check budget alerts.
+   */
+  static async handleWebhook(webhook: {
+    webhook_type?: string;
+    webhook_code?: string;
+    item_id?: string;
+    error?: { error_code?: string } | null;
+  }): Promise<{ synced: boolean }> {
+    const { webhook_type, webhook_code, item_id } = webhook;
+    console.log(`Plaid webhook ${webhook_type}/${webhook_code}`);
+    if (!item_id) return { synced: false };
+
+    let item = await prisma.plaidItem.findUnique({
+      where: { itemId: item_id },
+    });
+    if (!item) {
+      // Possibly an Item still on legacy per-account tokens.
+      await this.migrateLegacyAccounts();
+      item = await prisma.plaidItem.findUnique({ where: { itemId: item_id } });
+    }
+    if (!item) {
+      console.warn("Webhook for an unknown Item; ignoring");
+      return { synced: false };
+    }
+
+    if (
+      webhook_type === "TRANSACTIONS" &&
+      webhook_code === "SYNC_UPDATES_AVAILABLE"
+    ) {
+      const result = await this.syncItem(item);
+      return { synced: result.ok };
+    }
+
+    if (webhook_type === "ITEM") {
+      switch (webhook_code) {
+        case "ERROR": {
+          const code = webhook.error?.error_code ?? "ITEM_ERROR";
+          await prisma.plaidItem.update({
+            where: { id: item.id },
+            data: {
+              status: LOGIN_REQUIRED_CODES.has(code)
+                ? "LOGIN_REQUIRED"
+                : "ERROR",
+              errorCode: code,
+            },
+          });
+          break;
+        }
+        case "PENDING_EXPIRATION":
+        case "PENDING_DISCONNECT":
+          await prisma.plaidItem.update({
+            where: { id: item.id },
+            data: { status: "LOGIN_REQUIRED", errorCode: webhook_code },
+          });
+          break;
+        case "LOGIN_REPAIRED": {
+          await prisma.plaidItem.update({
+            where: { id: item.id },
+            data: { status: "OK", errorCode: null },
+          });
+          const result = await this.syncItem(item);
+          return { synced: result.ok };
+        }
+      }
+    }
+
+    // Plaid only starts sending SYNC_UPDATES_AVAILABLE once /transactions/sync
+    // has been called for an Item. Until then, existing Items still get the
+    // legacy codes (DEFAULT_UPDATE etc.) — use one to run that first sync.
+    // After that the legacy codes are redundant and ignored.
+    if (webhook_type === "TRANSACTIONS" && !item.cursor) {
+      const result = await this.syncItem(item);
+      return { synced: result.ok };
+    }
+
+    return { synced: false };
+  }
+
+  /**
+   * Unlinks an account and deletes its transactions. When it was the last
+   * account on its Item, the Item is removed at Plaid too — otherwise Plaid
+   * keeps billing for it.
+   */
+  static async unlinkAccount(accountId: string) {
+    if (!accountId || accountId.trim() === "") {
+      throw new Error("Invalid account ID provided");
+    }
+
+    const account = await prisma.plaidAccount.findUnique({
+      where: { id: accountId },
+      select: {
+        id: true,
+        name: true,
+        itemRef: true,
+        linkTokenId: true,
+        accessToken: true,
+        item: { select: { id: true, accessToken: true } },
+      },
+    });
+    if (!account) {
+      throw new Error("Account not found");
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const deletedTransactions = await tx.plaidTransaction.deleteMany({
+        where: { accountId },
+      });
+      await tx.plaidAccount.delete({ where: { id: accountId } });
+
+      // Legacy link-token rows: clean up once nothing references them.
+      if (account.linkTokenId) {
+        const remaining = await tx.plaidAccount.count({
+          where: { linkTokenId: account.linkTokenId },
+        });
+        if (remaining === 0) {
+          await tx.plaidLinkToken.deleteMany({
+            where: { id: account.linkTokenId },
+          });
+        }
+      }
+
+      return {
+        success: true,
+        message: `Successfully unlinked account: ${account.name}`,
+        deletedTransactions: deletedTransactions.count,
+        accountName: account.name,
+      };
+    });
+
+    // Remove the Plaid Item once no account of ours uses it.
+    const accessToken = account.item?.accessToken ?? account.accessToken;
+    const remainingOnItem = account.item
+      ? await prisma.plaidAccount.count({ where: { itemRef: account.item.id } })
+      : await prisma.plaidAccount.count({
+          where: { accessToken: account.accessToken },
+        });
+
+    if (accessToken && remainingOnItem === 0) {
+      try {
+        await plaidClient.itemRemove({ access_token: accessToken });
+      } catch (error) {
+        console.error("Failed to remove Plaid Item:", plaidErrorMessage(error));
+      }
+      if (account.item) {
+        await prisma.plaidItem.delete({ where: { id: account.item.id } });
+      }
+    }
+
+    console.log(`Unlinked account ${account.name}`);
+    return result;
+  }
+}

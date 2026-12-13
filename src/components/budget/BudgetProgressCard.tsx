@@ -2,20 +2,17 @@
 
 import { useState, useMemo } from "react";
 import { BudgetProgress } from "@/types";
-import { useTheme } from "@/hooks/useTheme";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp,
-  TrendingDown,
   AlertTriangle,
-  Calendar,
-  DollarSign,
   Target,
   Clock,
   Edit,
   Trash2,
   ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 
 interface BudgetProgressCardProps {
@@ -29,10 +26,9 @@ export default function BudgetProgressCard({
   progress,
   onEdit,
   onDelete,
-  className = "",
+  className,
 }: BudgetProgressCardProps) {
   const [transactionsExpanded, setTransactionsExpanded] = useState(false);
-  const isDark = useTheme();
   const {
     budget,
     spent,
@@ -46,278 +42,189 @@ export default function BudgetProgressCard({
 
   const sortedTransactions = useMemo(
     () => [...transactions].sort((a, b) => b.amount - a.amount),
-    [transactions]
+    [transactions],
   );
 
-  // Determine status color and icon
-  const getStatusInfo = () => {
-    if (isOverBudget) {
-      return {
-        color: "text-red-600 dark:text-red-400",
-        bgColor: "bg-red-50 dark:bg-red-900/20",
-        borderColor: "border-red-200 dark:border-red-800",
-        icon: <AlertTriangle className="w-4 h-4" />,
-        status: "Over Budget",
-      };
-    } else if (percentage >= budget.alertThreshold) {
-      return {
-        color: "text-yellow-600 dark:text-yellow-400",
-        bgColor: "bg-yellow-50 dark:bg-yellow-900/20",
-        borderColor: "border-yellow-200 dark:border-yellow-800",
-        icon: <AlertTriangle className="w-4 h-4" />,
-        status: "Warning",
-      };
-    } else {
-      return {
-        color: "text-green-600 dark:text-green-400",
-        bgColor: "bg-green-50 dark:bg-green-900/20",
-        borderColor: "border-green-200 dark:border-green-800",
-        icon: <Target className="w-4 h-4" />,
-        status: "On Track",
-      };
-    }
-  };
+  const isWarning = !isOverBudget && percentage >= budget.alertThreshold;
 
-  const statusInfo = getStatusInfo();
+  const status = isOverBudget
+    ? { variant: "negative" as const, label: "Over budget", bar: "bg-negative" }
+    : isWarning
+      ? { variant: "warning" as const, label: "Warning", bar: "bg-warning" }
+      : { variant: "positive" as const, label: "On track", bar: "bg-positive" };
 
-  // Progress bar color
-  const getProgressBarColor = () => {
-    if (isOverBudget) return "bg-red-500";
-    if (percentage >= budget.alertThreshold) return "bg-yellow-500";
-    return "bg-green-500";
-  };
+  const StatusIcon = isOverBudget || isWarning ? AlertTriangle : Target;
 
-  // Format period display
-  const formatPeriod = () => {
-    switch (budget.period) {
-      case "WEEKLY":
-        return "Weekly";
-      case "MONTHLY":
-        return "Monthly";
-      case "YEARLY":
-        return "Yearly";
-      case "CUSTOM":
-        return "Custom";
-      default:
-        return budget.period;
-    }
-  };
+  const periodLabel =
+    {
+      WEEKLY: "Weekly",
+      MONTHLY: "Monthly",
+      YEARLY: "Yearly",
+      CUSTOM: "Custom",
+    }[budget.period as string] ?? budget.period;
 
-  // Format budget type display
-  const formatBudgetType = () => {
-    switch (budget.budgetType) {
-      case "CATEGORY":
-        return `Category: ${budget.targetValue}`;
-      case "MERCHANT":
-        return `Merchant: ${budget.merchantName}`;
-      case "ACCOUNT":
-        return `Account: ${budget.account?.name || "Unknown"}`;
-      case "TOTAL":
-        return "Total Spending";
-      default:
-        return budget.budgetType;
-    }
-  };
+  const scopeLabel =
+    {
+      CATEGORY: `Category: ${budget.targetValue}`,
+      MERCHANT: `Merchant: ${budget.merchantName}`,
+      ACCOUNT: `Account: ${budget.account?.name || "Unknown"}`,
+      TOTAL: "Total spending",
+    }[budget.budgetType as string] ?? budget.budgetType;
 
   return (
-    <div
-      className={`${className} ${statusInfo.bgColor} ${statusInfo.borderColor} border rounded-xl p-6 transition-all duration-200 hover:shadow-lg`}
+    <Card
+      // The card stays on surface; the status badge and progress bar carry the
+      // colour. Tinting the whole card meant a grid of budgets read as three
+      // competing washes rather than a list.
+      className={cn(
+        "p-5 transition-colors hover:border-border-strong",
+        className,
+      )}
     >
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            {statusInfo.icon}
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100">
-              {budget.name}
-            </h3>
+      {/* Title, status and actions share one row. The status used to sit on a
+          line of its own below the header, and its icon rendered twice. */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate font-medium text-ink">{budget.name}</h3>
+            <Badge variant={status.variant}>
+              <StatusIcon className="h-3 w-3" />
+              {status.label}
+            </Badge>
           </div>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            {formatBudgetType()} • {formatPeriod()}
+          <p className="mt-0.5 text-[13px] text-ink-subtle">
+            {scopeLabel} · {periodLabel}
           </p>
         </div>
 
-        {/* Action buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           {onEdit && (
             <button
               onClick={onEdit}
-              className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              title="Edit budget"
+              aria-label={`Edit ${budget.name}`}
+              className="rounded-lg p-2 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink"
             >
-              <Edit className="w-4 h-4" />
+              <Edit className="h-4 w-4" />
             </button>
           )}
           {onDelete && (
             <button
               onClick={onDelete}
-              className="p-2 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              title="Delete budget"
+              aria-label={`Delete ${budget.name}`}
+              className="rounded-lg p-2 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-negative-ink"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="h-4 w-4" />
             </button>
           )}
         </div>
       </div>
 
-      {/* Status badge */}
-      <div
-        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${statusInfo.color} ${statusInfo.bgColor} mb-4`}
-      >
-        {statusInfo.icon}
-        {statusInfo.status}
-      </div>
-
-      {/* Progress bar */}
-      <div className="mb-4">
-        <div className="flex justify-between items-center mb-2">
-          <span className="text-sm text-gray-600 dark:text-gray-400">
-            Progress
+      {/* Progress carries spent, budget and percentage in one line each, rather
+          than a two-up figure grid plus a separate "Budget Total" footer
+          repeating the same three numbers. */}
+      <div className="mt-4 space-y-1.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="tabular text-[14px] text-ink">
+            <span className="font-medium">{formatCurrency(spent)}</span>
+            <span className="text-ink-subtle">
+              {" "}
+              of {formatCurrency(budget.amount)}
+            </span>
           </span>
-          <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+          <span className="tabular text-[14px] font-medium text-ink">
             {Math.round(percentage)}%
           </span>
         </div>
-        <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3">
+
+        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
           <div
-            className={`h-3 rounded-full transition-all duration-300 ${getProgressBarColor()}`}
+            className={cn(
+              "h-full rounded-full transition-[width] duration-500",
+              status.bar,
+            )}
             style={{ width: `${Math.min(percentage, 100)}%` }}
           />
         </div>
-      </div>
 
-      {/* Financial summary */}
-      <div className="grid grid-cols-2 gap-4 mb-4">
-        <div className="flex items-center gap-2">
-          <DollarSign className="w-4 h-4 text-gray-400" />
-          <div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Spent</p>
-            <p className="font-semibold text-gray-900 dark:text-gray-100">
-              {formatCurrency(spent)}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Target className="w-4 h-4 text-gray-400" />
-          <div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Remaining
-            </p>
-            <p
-              className={`font-semibold ${
-                isOverBudget
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-gray-900 dark:text-gray-100"
-              }`}
-            >
-              {isOverBudget
-                ? `-${formatCurrency(Math.abs(remaining))}`
-                : formatCurrency(remaining)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Additional insights */}
-      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-        <div className="flex items-center gap-1">
-          <Clock className="w-3 h-3" />
-          <span>{daysRemaining} days left</span>
-        </div>
-
-        {projectedSpend > budget.amount && (
-          <div className="flex items-center gap-1">
-            <TrendingUp className="w-3 h-3 text-yellow-500" />
-            <span className="text-yellow-600 dark:text-yellow-400">
-              Projected: {formatCurrency(projectedSpend)}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Budget amount */}
-      <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600">
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-gray-600 dark:text-gray-400">
-            Budget Total
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-subtle">
+          <span className={cn("tabular", isOverBudget && "text-negative-ink")}>
+            {isOverBudget
+              ? `${formatCurrency(Math.abs(remaining))} over`
+              : `${formatCurrency(remaining)} left`}
           </span>
-          <span className="font-semibold text-gray-900 dark:text-gray-100">
-            {formatCurrency(budget.amount)}
+          <span aria-hidden>·</span>
+          <span className="flex items-center gap-1">
+            <Clock className="h-3 w-3" />
+            {daysRemaining} days left
           </span>
+          {projectedSpend > budget.amount && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="flex items-center gap-1 text-warning-ink">
+                <TrendingUp className="h-3 w-3" />
+                Projected {formatCurrency(projectedSpend)}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Transactions accordion: section scoped by budget.id, content always in DOM to avoid wrong placement */}
-      <section
-        id={`transactions-section-${budget.id}`}
-        role="region"
-        aria-labelledby={`transactions-trigger-${budget.id}`}
-        className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600"
-      >
+      <section className="mt-4 border-t border-border pt-3">
         <button
-          id={`transactions-trigger-${budget.id}`}
           type="button"
           onClick={() => setTransactionsExpanded((prev) => !prev)}
           aria-expanded={transactionsExpanded}
           aria-controls={`transactions-list-${budget.id}`}
-          className="flex w-full items-center justify-between text-left text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
+          className="flex w-full items-center justify-between text-left text-[13px] text-ink-muted transition-colors hover:text-ink"
         >
           <span>Transactions ({transactions.length})</span>
-          {transactionsExpanded ? (
-            <ChevronUp className="h-4 w-4 shrink-0" />
-          ) : (
-            <ChevronDown className="h-4 w-4 shrink-0" />
-          )}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 transition-transform",
+              transactionsExpanded && "rotate-180",
+            )}
+          />
         </button>
+
         <div
           id={`transactions-list-${budget.id}`}
-          role="region"
           aria-hidden={!transactionsExpanded}
-          className={`mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-hidden transition-[max-height] duration-200 ${
-            transactionsExpanded ? "max-h-[2000px]" : "max-h-0 mt-0"
-          }`}
+          className={cn(
+            "grid overflow-hidden transition-[max-height] duration-200",
+            transactionsExpanded ? "mt-3 max-h-[2000px]" : "max-h-0",
+          )}
         >
           {transactions.length === 0 ? (
-            <p className="col-span-full text-sm text-gray-500 dark:text-gray-400 py-2">
+            <p className="py-2 text-[13px] text-ink-subtle">
               No transactions in this period.
             </p>
           ) : (
-            sortedTransactions.map((transaction) => {
-              const transactionPercent =
-                budget.amount === 0
-                  ? 0
-                  : (transaction.amount / budget.amount) * 100;
-              const barWidth = Math.min(transactionPercent, 100);
-              return (
-                <div
+            <ul className="divide-y divide-border rounded-lg bg-surface-sunken">
+              {sortedTransactions.map((transaction) => (
+                <li
                   key={transaction.plaidTransactionId}
-                  className="p-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm min-w-0"
+                  className="flex items-baseline justify-between gap-3 px-3 py-2"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate min-w-0">
-                      {transaction.name}
+                  <span className="min-w-0 truncate text-[13px] text-ink">
+                    {transaction.name}
+                  </span>
+                  <span className="tabular shrink-0 text-[13px] text-ink-muted">
+                    {formatCurrency(transaction.amount)}
+                    <span className="ml-2 text-[11px] text-ink-subtle">
+                      {budget.amount === 0
+                        ? "0.0"
+                        : ((transaction.amount / budget.amount) * 100).toFixed(
+                            1,
+                          )}
+                      %
                     </span>
-                    <span className="text-sm text-gray-600 dark:text-gray-400 shrink-0">
-                      {formatCurrency(transaction.amount)}
-                    </span>
-                  </div>
-                  <div className="space-y-1 min-w-0">
-                    <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-                      <div
-                        className="h-2 rounded-full bg-gray-500 dark:bg-gray-400 transition-all duration-300 min-w-0"
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      {transactionPercent.toFixed(1)}% of budget
-                    </span>
-                  </div>
-                </div>
-              );
-            })
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </section>
-    </div>
+    </Card>
   );
 }

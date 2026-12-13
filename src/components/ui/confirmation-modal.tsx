@@ -58,34 +58,34 @@ export default function ConfirmationModal({
       case "danger":
         return {
           icon: Trash2,
-          iconBg: "bg-red-100 dark:bg-red-900/40",
-          iconColor: "text-red-600 dark:text-red-400",
-          alertBg: "bg-red-50 dark:bg-red-900/20",
-          alertBorder: "border-red-200 dark:border-red-800",
-          alertText: "text-red-800 dark:text-red-200",
-          alertSubtext: "text-red-600 dark:text-red-300",
+          iconBg: "bg-negative-tint",
+          iconColor: "text-negative-ink",
+          alertBg: "bg-negative-tint",
+          alertBorder: "border-negative",
+          alertText: "text-negative-ink",
+          alertSubtext: "text-negative-ink",
           buttonVariant: "destructive" as const,
         };
       case "warning":
         return {
           icon: AlertTriangle,
-          iconBg: "bg-yellow-100 dark:bg-yellow-900/40",
-          iconColor: "text-yellow-600 dark:text-yellow-400",
-          alertBg: "bg-yellow-50 dark:bg-yellow-900/20",
-          alertBorder: "border-yellow-200 dark:border-yellow-800",
-          alertText: "text-yellow-800 dark:text-yellow-200",
-          alertSubtext: "text-yellow-600 dark:text-yellow-300",
+          iconBg: "bg-warning-tint",
+          iconColor: "text-warning-ink",
+          alertBg: "bg-warning-tint",
+          alertBorder: "border-warning",
+          alertText: "text-warning-ink",
+          alertSubtext: "text-warning-ink",
           buttonVariant: "default" as const,
         };
       default:
         return {
           icon: CreditCard,
-          iconBg: "bg-blue-100 dark:bg-blue-900/40",
-          iconColor: "text-blue-600 dark:text-blue-400",
-          alertBg: "bg-blue-50 dark:bg-blue-900/20",
-          alertBorder: "border-blue-200 dark:border-blue-800",
-          alertText: "text-blue-800 dark:text-blue-200",
-          alertSubtext: "text-blue-600 dark:text-blue-300",
+          iconBg: "bg-primary-tint",
+          iconColor: "text-primary-ink",
+          alertBg: "bg-primary-tint",
+          alertBorder: "border-primary",
+          alertText: "text-primary-ink",
+          alertSubtext: "text-primary-ink",
           buttonVariant: "default" as const,
         };
     }
@@ -98,14 +98,14 @@ export default function ConfirmationModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black bg-opacity-50 transition-opacity"
+        className="fixed inset-0 bg-ink/40 transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal */}
-      <div className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full transform transition-all">
+      <div className="relative w-full max-w-md rounded-2xl border border-border bg-surface shadow-float">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between p-6 border-b border-border">
           <div className="flex items-center gap-3">
             <div
               className={`w-10 h-10 ${styles.iconBg} rounded-full flex items-center justify-center`}
@@ -113,17 +113,13 @@ export default function ConfirmationModal({
               <IconComponent className={`w-5 h-5 ${styles.iconColor}`} />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                {title}
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                {description}
-              </p>
+              <h3 className="font-display text-lg text-ink">{title}</h3>
+              <p className="text-sm text-ink-muted mt-1">{description}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+            className="text-ink-subtle hover:text-ink-muted transition-colors"
             disabled={loading}
           >
             <X className="h-5 w-5" />
@@ -134,14 +130,14 @@ export default function ConfirmationModal({
         <div className="p-6">
           {/* Account Info */}
           {accountName && (
-            <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div className="mb-4 p-4 bg-surface-sunken rounded-lg">
               <div className="flex items-center gap-3">
-                <CreditCard className="w-5 h-5 text-gray-500" />
+                <CreditCard className="w-5 h-5 text-ink-subtle" />
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-white">
+                  <p className="font-medium text-ink">
                     {isBulkAction ? "All Linked Accounts" : accountName}
                   </p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                  <p className="text-sm text-ink-subtle">
                     {isBulkAction
                       ? "All accounts will be unlinked"
                       : "This account will be unlinked"}
@@ -171,17 +167,17 @@ export default function ConfirmationModal({
           </div>
 
           {/* Additional Info */}
-          <div className="mt-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
-            <p className="text-xs text-gray-600 dark:text-gray-400">
+          <div className="mt-4 p-3 bg-surface-sunken rounded-lg">
+            <p className="text-xs text-ink-muted">
               <strong>What happens:</strong> The account connection will be
-              removed, all transaction history will be deleted, and you'll need
+              removed, all transaction history will be deleted, and you&apos;ll need
               to re-link the account if you want to track it again.
             </p>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-end gap-3 p-6 border-t border-border">
           <Button variant="outline" onClick={onClose} disabled={loading}>
             {cancelText}
           </Button>
@@ -193,7 +189,7 @@ export default function ConfirmationModal({
           >
             {loading ? (
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-surface border-t-transparent rounded-full animate-spin" />
                 Unlinking...
               </div>
             ) : (

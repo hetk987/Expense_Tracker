@@ -8,10 +8,13 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardToolbar,
 } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
+import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import CategoryPieChart from "@/components/charts/CategoryPieChart";
+import CategoryDonutChart from "@/components/charts/CategoryDonutChart";
 import SpendingBarChart from "@/components/charts/SpendingBarChart";
 import {
   CreditCard,
@@ -24,40 +27,52 @@ import {
   TrendingUp,
   Activity,
   ArrowRight,
-  Clock,
   CheckCircle,
+  AlertCircle,
 } from "lucide-react";
-import { plaidApi } from "@/lib/api";
+import { plaidApi, describeSyncFailures } from "@/lib/api";
 import { PlaidAccount, PlaidTransaction } from "@/types";
 import {
+  ANALYTICS_TRANSACTION_LIMIT,
   formatCurrency,
-  formatDate,
   getCurrentYearRange,
 } from "@/lib/utils";
 import {
   processTimeSeriesData,
   getTopSpendingCategories,
   getAllCategoriesWithCounts,
+  calculateCreditCardMetrics,
 } from "@/lib/chartUtils";
 import CategoryBarChart from "@/components/charts/CategoryBarChart";
 import PageHeader from "@/components/ui/page-header";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import BudgetOverview from "@/components/budget/BudgetOverview";
-import Image from "next/image";
 import { getDashboardData, type DashboardData } from "@/app/actions";
+import TransactionList from "@/components/transactions/TransactionList";
+import { getAccountColor } from "@/lib/accountColors";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 type DashboardClientProps = {
   initialData: DashboardData | null;
 };
 
 export default function DashboardClient({ initialData }: DashboardClientProps) {
-  const [accounts, setAccounts] = useState<PlaidAccount[]>(initialData?.accounts ?? []);
+  const [accounts, setAccounts] = useState<PlaidAccount[]>(
+    initialData?.accounts ?? [],
+  );
   const [allTransactions, setAllTransactions] = useState<PlaidTransaction[]>(
-    initialData?.transactions ?? []
+    initialData?.transactions ?? [],
   );
   const [loading, setLoading] = useState(!initialData);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [chartView, setChartView] = useState<"pie" | "bar" | "line">("pie");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -66,7 +81,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     try {
       setLoading(true);
       const result = await getDashboardData({
-        limit: 1000,
+        limit: ANALYTICS_TRANSACTION_LIMIT,
         ...getCurrentYearRange(),
       });
       if (result && !("error" in result)) {
@@ -89,10 +104,13 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   const handleSyncTransactions = async () => {
     try {
       setSyncing(true);
-      await plaidApi.syncTransactions();
+      setSyncError(null);
+      const summary = await plaidApi.syncTransactions();
       await loadDashboardData();
+      setSyncError(describeSyncFailures(summary));
     } catch (error) {
       console.error("Error syncing transactions:", error);
+      setSyncError("Sync failed. Please try again.");
     } finally {
       setSyncing(false);
     }
@@ -105,8 +123,8 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         allTransactions
           .filter((t) => t.amount > 0)
           .flatMap((t) => t.category || [])
-          .filter(Boolean)
-      )
+          .filter(Boolean),
+      ),
     ),
   ];
 
@@ -114,51 +132,41 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     selectedCategory === "all"
       ? allTransactions.filter((t) => t.amount > 0)
       : allTransactions.filter(
-          (t) =>
-            t.category && t.category.includes(selectedCategory) && t.amount > 0
+          (t) => t.category === selectedCategory && t.amount > 0,
         );
 
   const timeSeriesData = processTimeSeriesData(
     filteredTransactions,
     getCurrentYearRange().startDate,
-    getCurrentYearRange().endDate
+    getCurrentYearRange().endDate,
   );
 
   const topCategories = showAllCategories
     ? getAllCategoriesWithCounts(allTransactions)
     : getTopSpendingCategories(allTransactions);
 
-  const totalSpending = filteredTransactions
-    .filter((t) => t.amount > 0)
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-
-  const averageTransaction =
-    filteredTransactions.length > 0
-      ? totalSpending / filteredTransactions.length
-      : 0;
-
-  const largestTransaction =
-    filteredTransactions.length > 0
-      ? Math.max(
-          ...filteredTransactions
-            .filter((t) => t.amount > 0)
-            .map((t) => Math.abs(t.amount))
-        )
-      : 0;
+  // Same rules as the charts and the server stats: charges only, with card
+  // and loan payments (LOAN_PAYMENTS) excluded so they aren't counted twice.
+  const {
+    totalSpending,
+    averageTransaction,
+    largestTransaction,
+    transactionCount,
+  } = calculateCreditCardMetrics(filteredTransactions);
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <Container className="pb-20">
         <DashboardSkeleton />
-      </div>
+      </Container>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div>
       <PageHeader
-        title="Financial Dashboard"
-        description="Track your spending, monitor trends, and stay on top of your finances"
+        title="Dashboard"
+        description="Spending, trends, and where the money's going"
         actions={
           <>
             <Button
@@ -169,186 +177,121 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               className="gap-2"
             >
               <RefreshCw
-                className={`h-5 w-5 ${syncing ? "animate-spin" : ""}`}
+                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
               />
               {syncing ? "Syncing..." : "Sync"}
             </Button>
-            <Button size="sm" asChild className="flex items-center">
-              <Link href="/link-account" className="flex items-center gap-2">
-                <Plus className="h-5 w-5" />
-                Add Account
+            <Button size="sm" asChild>
+              <Link href="/accounts" className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                Add card
               </Link>
             </Button>
           </>
         }
       />
 
-      <div className="container mx-auto px-6 py-8 ">
-        {allCategories.length > 1 && (
-          <div className="mb-8">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Filter by Category
-              </h2>
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowAllCategories(!showAllCategories)}
-                  className={`${
-                    showAllCategories
-                      ? "bg-primary-100 text-primary-700 dark:bg-primary-900/20 dark:text-primary-300 w-fit"
-                      : ""
-                  }`}
-                >
-                  {showAllCategories
-                    ? "Show Expenses Only"
-                    : "Show All Categories"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedCategory("all")}
-                  className={
-                    selectedCategory === "all"
-                      ? "bg-primary-100 text-primary-700 dark:bg-primary-900/20 dark:text-primary-300 w-fit"
-                      : ""
-                  }
-                >
-                  View All
-                </Button>
-              </div>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 dark:scrollbar-thumb-gray-600 dark:scrollbar-track-gray-800">
-              {allCategories.map((category) => {
-                const categoryText =
-                  category === "all" ? "All Categories" : String(category);
-                return (
-                  <Button
-                    key={String(category)}
-                    variant={
-                      selectedCategory === category ? "default" : "outline"
-                    }
-                    size="sm"
-                    onClick={() => setSelectedCategory(String(category))}
-                    className={`rounded-full px-3 py-2 transition-all duration-200 whitespace-nowrap flex-shrink-0 ${
-                      selectedCategory === category
-                        ? "bg-primary-600 text-white shadow-lg"
-                        : "hover:bg-gray-50 dark:hover:bg-gray-800"
-                    } w-fit`}
-                  >
-                    {categoryText.replace(/_/g, " ")}
-                  </Button>
-                );
-              })}
-            </div>
+      <Container className="pb-20">
+        {syncError && (
+          <div className="mb-6 rounded-2xl border border-negative bg-negative-tint p-4 text-sm text-negative-ink">
+            {syncError}
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-blue-700 dark:text-blue-300">
-                  Total Spending
-                </CardTitle>
-                <div className="w-10 h-10 bg-blue-500/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <DollarSign className="h-5 w-5 text-blue-600" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-blue-900 dark:text-blue-100">
-                {formatCurrency(totalSpending)}
-              </div>
-              <p className="text-sm text-blue-600 dark:text-blue-300 mt-1">
-                Across {filteredTransactions.length} transactions
-              </p>
-            </CardContent>
-          </Card>
+        {/* Scope bar. This was a horizontally-scrolling rail of every category
+            sitting above the stats — filter chrome outranking the data it
+            filters, and the first thing the page said. */}
+        {allCategories.length > 1 && (
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+            <span className="eyebrow">Showing</span>
+            <Select
+              value={selectedCategory}
+              onValueChange={setSelectedCategory}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[11rem] gap-2">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {allCategories
+                  .filter((category) => category !== "all")
+                  .map((category) => (
+                    <SelectItem key={String(category)} value={String(category)}>
+                      {String(category).replace(/_/g, " ")}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <span className="text-sm text-ink-subtle">
+              {transactionCount} charges this year
+            </span>
+            {selectedCategory !== "all" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedCategory("all")}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+        )}
 
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-green-700 dark:text-green-300">
-                  Average Transaction
-                </CardTitle>
-                <div className="w-10 h-10 bg-green-500/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <TrendingUp className="h-5 w-5 text-green-600" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-green-900 dark:text-green-100">
-                {formatCurrency(averageTransaction)}
-              </div>
-              <p className="text-sm text-green-600 dark:text-green-300 mt-1">
-                Per transaction
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-purple-700 dark:text-purple-300">
-                  Largest Transaction
-                </CardTitle>
-                <div className="w-10 h-10 bg-purple-500/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Activity className="h-5 w-5 text-purple-600" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-purple-900 dark:text-purple-100">
-                {formatCurrency(largestTransaction)}
-              </div>
-              <p className="text-sm text-purple-600 dark:text-purple-300 mt-1">
-                Highest single charge
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="group hover:shadow-apple-lg transition-all duration-300 hover:-translate-y-1 border-0 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium text-orange-700 dark:text-orange-300">
-                  Linked Cards
-                </CardTitle>
-                <div className="w-10 h-10 bg-orange-500/10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <CreditCard className="h-5 w-5 text-orange-600" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-orange-900 dark:text-orange-100">
-                {accounts.length}
-              </div>
-              <p className="text-sm text-orange-600 dark:text-orange-300 mt-1">
-                Connected accounts
-              </p>
-            </CardContent>
-          </Card>
+        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <StatCard
+            label="Total spending"
+            value={formatCurrency(totalSpending)}
+            caption={`Across ${transactionCount} charges`}
+            icon={DollarSign}
+            tone="negative"
+          />
+          <StatCard
+            label="Average"
+            value={formatCurrency(averageTransaction)}
+            caption="Per transaction"
+            icon={TrendingUp}
+          />
+          <StatCard
+            label="Largest"
+            value={formatCurrency(largestTransaction)}
+            caption="Highest single charge"
+            icon={Activity}
+          />
+          <StatCard
+            label="Linked cards"
+            value={accounts.length}
+            caption="Connected accounts"
+            icon={CreditCard}
+          />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          <Card className="border-0 shadow-apple-lg bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-xl font-semibold text-gray-900 dark:text-white">
-                    Spending by Category
-                  </CardTitle>
-                  <CardDescription className="text-gray-600 dark:text-gray-400">
-                    Visual breakdown of your expenses
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
+        {/* Full width: a time axis squeezed into half a row could only ever
+            show half the buckets. */}
+        <Card className="mb-8">
+          <CardHeader>
+            <CardTitle>Spending over time</CardTitle>
+            <CardDescription>
+              Rolled up to weeks across a full year, and stopping at today
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <SpendingBarChart data={timeSeriesData} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              action={
+                <CardToolbar>
                   <Button
                     variant={chartView === "pie" ? "default" : "ghost"}
                     size="sm"
                     onClick={() => setChartView("pie")}
-                    className="rounded-full"
+                    aria-label="Donut view"
+                    aria-pressed={chartView === "pie"}
                   >
                     <PieChart className="h-4 w-4" />
                   </Button>
@@ -356,212 +299,149 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                     variant={chartView === "bar" ? "default" : "ghost"}
                     size="sm"
                     onClick={() => setChartView("bar")}
-                    className="rounded-full"
+                    aria-label="Bar view"
+                    aria-pressed={chartView === "bar"}
                   >
                     <BarChart3 className="h-4 w-4" />
                   </Button>
-                </div>
-              </div>
+                </CardToolbar>
+              }
+            >
+              <CardTitle>Spending by category</CardTitle>
+              <CardDescription>
+                <button
+                  type="button"
+                  onClick={() => setShowAllCategories(!showAllCategories)}
+                  className="underline decoration-border-strong underline-offset-4 transition-colors hover:text-ink"
+                >
+                  {showAllCategories
+                    ? "All categories — show expenses only"
+                    : "Expenses only — show all categories"}
+                </button>
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-80">
+              <div className="h-72">
                 {chartView === "pie" ? (
-                  <CategoryPieChart data={topCategories} title="" />
+                  <CategoryDonutChart data={topCategories} totalLabel="spent" />
                 ) : (
-                  <CategoryBarChart data={topCategories} title="" />
+                  <CategoryBarChart data={topCategories} />
                 )}
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-apple-lg bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900">
-            <CardHeader>
-              <CardTitle className="text-xl font-semibold text-gray-900 dark:text-white">
-                Spending Over Time
-              </CardTitle>
-              <CardDescription className="text-gray-600 dark:text-gray-400">
-                Track your spending trends and patterns
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-80">
-                <SpendingBarChart data={timeSeriesData} title="" />
-              </div>
-            </CardContent>
-          </Card>
+          <BudgetOverview />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-1">
-            <BudgetOverview />
-          </div>
-          <div className="lg:col-span-2" />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="border-0 shadow-apple-lg">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-gray-900 dark:text-white">
-                    <CreditCard className="h-5 w-5" />
-                    Linked Credit Cards
-                  </CardTitle>
-                  <CardDescription className="text-gray-600 dark:text-gray-400">
-                    Your connected credit card accounts
-                  </CardDescription>
-                </div>
-                {accounts.length > 0 && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link
-                      href="/accounts"
-                      className="flex items-center gap-2"
-                    >
-                      Manage
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                )}
-              </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              action={
+                <Button variant="outline" size="sm" asChild>
+                  <Link
+                    href="/transactions"
+                    className="flex items-center gap-2"
+                  >
+                    View all
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+              }
+            >
+              <CardTitle>Recent transactions</CardTitle>
+              <CardDescription>Your latest card activity</CardDescription>
             </CardHeader>
-            <CardContent>
-              {accounts.length === 0 ? (
-                <EmptyState
-                  icon={CreditCard}
-                  title="No credit cards linked"
-                  description="Link your first credit card to start tracking expenses and get insights into your spending patterns."
-                  action={{
-                    label: "Link Your First Card",
-                    href: "/link-account",
-                  }}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {accounts.map((account) => (
-                    <div
-                      key={account.id}
-                      className="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-gradient-to-br from-primary-100 to-primary-200 rounded-xl flex items-center justify-center">
-                          <CreditCard className="h-5 w-5 text-primary-600" />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900 dark:text-white">
-                            {account.name}
-                          </p>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {account.type} • {account.subtype}
-                          </p>
-                        </div>
-                      </div>
-                      <Badge
-                        variant="secondary"
-                        className="bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300"
-                      >
-                        <CheckCircle className="h-3 w-3 mr-1" />
-                        Active
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-apple-lg">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-gray-900 dark:text-white">
-                <Calendar className="h-5 w-5" />
-                Recent Transactions
-              </CardTitle>
-              <CardDescription className="text-gray-600 dark:text-gray-400">
-                Your latest credit card activity
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {filteredTransactions.length === 0 ? (
+            {filteredTransactions.length === 0 ? (
+              <CardContent>
                 <EmptyState
                   icon={Calendar}
                   title="No transactions yet"
-                  description="Sync your accounts to see your recent transactions and spending activity."
+                  description="Sync your accounts to see your recent activity."
                   action={{
                     label: "Sync Transactions",
                     onClick: handleSyncTransactions,
                   }}
-                  secondaryAction={{
-                    label: "View All",
-                    href: "/transactions",
-                  }}
+                  secondaryAction={{ label: "View All", href: "/transactions" }}
                 />
-              ) : (
-                <div className="space-y-4">
-                  {filteredTransactions.slice(0, 5).map((transaction) => (
-                    <div
-                      key={transaction.id}
-                      className="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-600 rounded-xl flex items-center justify-center">
-                          <Image
-                            src={transaction.categoryIcon || ""}
-                            alt={transaction.name}
-                            width={40}
-                            height={40}
-                          />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900 dark:text-white">
-                            {transaction.name}
-                          </p>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {formatDate(transaction.date)}
-                          </p>
-                          {transaction.category &&
-                            transaction.category.length > 0 && (
-                              <p className="text-xs text-gray-500 dark:text-gray-500">
-                                {transaction.category}
-                              </p>
-                            )}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium text-red-600 dark:text-red-400">
-                          {formatCurrency(Math.abs(transaction.amount))}
+              </CardContent>
+            ) : (
+              <TransactionList
+                className="pb-1.5"
+                grouped={false}
+                transactions={filteredTransactions.slice(0, 6)}
+              />
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader
+              action={
+                accounts.length > 0 ? (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href="/accounts" className="flex items-center gap-2">
+                      Manage
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                ) : undefined
+              }
+            >
+              <CardTitle>Linked cards</CardTitle>
+              <CardDescription>Your connected accounts</CardDescription>
+            </CardHeader>
+            {accounts.length === 0 ? (
+              <CardContent>
+                <EmptyState
+                  icon={CreditCard}
+                  title="No cards linked"
+                  description="Link a card to start tracking expenses."
+                  action={{ label: "Link a Card", href: "/accounts" }}
+                />
+              </CardContent>
+            ) : (
+              <div className="divide-y divide-border pb-1.5">
+                {accounts.map((account) => (
+                  <div
+                    key={account.id}
+                    className="flex items-center justify-between gap-3 px-6 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: getAccountColor(account) }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-medium text-ink">
+                          {account.name}
                         </p>
-                        {transaction.pending && (
-                          <Badge
-                            variant="outline"
-                            className="text-xs bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/20 dark:text-yellow-300 dark:border-yellow-800"
-                          >
-                            <Clock className="h-3 w-3 mr-1" />
-                            Pending
-                          </Badge>
-                        )}
+                        <p className="text-[12px] text-ink-subtle">
+                          {account.type}
+                          {account.subtype ? ` \u00b7 ${account.subtype}` : ""}
+                        </p>
                       </div>
                     </div>
-                  ))}
-                  <div className="pt-4">
-                    <Button
-                      asChild
-                      variant="outline"
-                      className="w-full gap-2"
-                    >
-                      <Link
-                        href="/transactions"
-                        className="flex items-center gap-2"
-                      >
-                        View All Transactions
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </Button>
+                    {!account.item || account.item.status === "OK" ? (
+                      <Badge variant="positive">
+                        <CheckCircle className="h-3 w-3" />
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="warning">
+                        <AlertCircle className="h-3 w-3" />
+                        {account.item.status === "LOGIN_REQUIRED"
+                          ? "Reconnect"
+                          : "Sync error"}
+                      </Badge>
+                    )}
                   </div>
-                </div>
-              )}
-            </CardContent>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
-      </div>
+      </Container>
     </div>
   );
 }

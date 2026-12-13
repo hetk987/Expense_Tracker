@@ -40,13 +40,13 @@ export class ChartErrorBoundary extends Component<Props, State> {
 
       return (
         <div className="text-center py-8">
-          <div className="w-16 h-16 mx-auto mb-4 bg-red-100 dark:bg-red-900/20 rounded-2xl flex items-center justify-center">
-            <AlertTriangle className="h-8 w-8 text-red-600 dark:text-red-400" />
+          <div className="w-16 h-16 mx-auto mb-4 bg-negative-tint rounded-2xl flex items-center justify-center">
+            <AlertTriangle className="h-8 w-8 text-negative-ink" />
           </div>
-          <p className="text-gray-600 dark:text-gray-300 mb-2 font-medium">
+          <p className="text-ink-muted mb-2 font-medium">
             Failed to load chart
           </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+          <p className="text-sm text-ink-subtle mb-4">
             {this.state.error?.message ||
               "There was an issue rendering the chart"}
           </p>

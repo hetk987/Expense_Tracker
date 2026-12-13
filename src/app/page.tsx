@@ -1,13 +1,16 @@
 import { getDashboardData } from "@/app/actions";
 import AuthWrapper from "@/components/AuthWrapper";
 import DashboardClient from "@/components/DashboardClient";
-import { getCurrentYearRange } from "@/lib/utils";
+import { ANALYTICS_TRANSACTION_LIMIT, getCurrentYearRange } from "@/lib/utils";
+
+// Per-request, owner-only data: never prerender.
+export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   let initialData = null;
   try {
     const result = await getDashboardData({
-      limit: 1000,
+      limit: ANALYTICS_TRANSACTION_LIMIT,
       ...getCurrentYearRange(),
     });
     if (result && !("error" in result)) {

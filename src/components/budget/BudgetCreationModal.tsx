@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { Budget, CreateBudgetRequest, PlaidAccount } from "@/types";
-import { useTheme } from "@/hooks/useTheme";
 import {
   X,
   DollarSign,
@@ -12,7 +11,16 @@ import {
   Tag,
   AlertTriangle,
 } from "lucide-react";
-import { format, addDays, addWeeks, addMonths, addYears } from "date-fns";
+import {
+  format,
+  addDays,
+  addWeeks,
+  addMonths,
+  addYears,
+  parseISO,
+} from "date-fns";
+import { toDateOnly } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface BudgetCreationModalProps {
   isOpen: boolean;
@@ -20,7 +28,7 @@ interface BudgetCreationModalProps {
   onSave: (budgetData: CreateBudgetRequest) => Promise<void>;
   onUpdate?: (
     budgetId: string,
-    updates: Partial<CreateBudgetRequest>
+    updates: Partial<CreateBudgetRequest>,
   ) => Promise<void>;
   budget?: Budget | null; // For editing existing budget
   accounts: PlaidAccount[];
@@ -72,7 +80,6 @@ export default function BudgetCreationModal({
   categories,
   loading = false,
 }: BudgetCreationModalProps) {
-  const isDark = useTheme();
   const isEditing = !!budget;
 
   const [formData, setFormData] = useState<CreateBudgetRequest>({
@@ -107,10 +114,10 @@ export default function BudgetCreationModal({
         accountId: budget.accountId,
         amount: budget.amount,
         period: budget.period,
-        startDate: format(new Date(budget.startDate), "yyyy-MM-dd"),
-        endDate: budget.endDate
-          ? format(new Date(budget.endDate), "yyyy-MM-dd")
-          : undefined,
+        // Stored as UTC midnight; take the calendar date as-is. Formatting a
+        // Date here shifted it a day earlier west of UTC on every save.
+        startDate: toDateOnly(budget.startDate),
+        endDate: budget.endDate ? toDateOnly(budget.endDate) : undefined,
         alertThreshold: budget.alertThreshold,
       });
     } else {
@@ -130,7 +137,9 @@ export default function BudgetCreationModal({
   // Calculate end date based on period
   useEffect(() => {
     if (formData.period !== "CUSTOM" && formData.startDate) {
-      const startDate = new Date(formData.startDate);
+      // parseISO reads a bare "YYYY-MM-DD" as a local calendar day;
+      // new Date() would read it as UTC and format it a day early.
+      const startDate = parseISO(formData.startDate);
       let endDate: Date;
 
       switch (formData.period) {
@@ -182,8 +191,8 @@ export default function BudgetCreationModal({
     }
 
     if (formData.endDate && formData.startDate) {
-      const start = new Date(formData.startDate);
-      const end = new Date(formData.endDate);
+      const start = parseISO(formData.startDate);
+      const end = parseISO(formData.endDate);
       if (end <= start) {
         newErrors.endDate = "End date must be after start date";
       }
@@ -220,16 +229,16 @@ export default function BudgetCreationModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-ink/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+        <div className="flex items-center justify-between p-6 border-b border-border">
+          <h2 className="font-display text-xl text-ink">
             {isEditing ? "Edit Budget" : "Create New Budget"}
           </h2>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="p-2 text-ink-subtle hover:text-ink-muted rounded-lg hover:bg-surface-sunken"
           >
             <X className="w-5 h-5" />
           </button>
@@ -238,7 +247,7 @@ export default function BudgetCreationModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {/* Budget Name */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-ink-muted mb-2">
               Budget Name *
             </label>
             <input
@@ -246,20 +255,18 @@ export default function BudgetCreationModal({
               value={formData.name}
               onChange={(e) => handleInputChange("name", e.target.value)}
               placeholder="e.g., Monthly Groceries, Coffee Budget"
-              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                errors.name
-                  ? "border-red-500"
-                  : "border-gray-300 dark:border-gray-600"
+              className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
+                errors.name ? "border-negative" : "border-border-strong"
               }`}
             />
             {errors.name && (
-              <p className="mt-1 text-sm text-red-600">{errors.name}</p>
+              <p className="mt-1 text-sm text-negative-ink">{errors.name}</p>
             )}
           </div>
 
           {/* Budget Type */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+            <label className="block text-sm font-medium text-ink-muted mb-3">
               Budget Type *
             </label>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -273,27 +280,25 @@ export default function BudgetCreationModal({
                     onClick={() => handleInputChange("budgetType", type.value)}
                     className={`p-4 border rounded-lg text-left transition-colors ${
                       isSelected
-                        ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
-                        : "border-gray-300 dark:border-gray-600 hover:border-gray-400"
+                        ? "border-primary bg-primary-tint"
+                        : "border-border-strong hover:border-ink-subtle"
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <Icon
                         className={`w-5 h-5 ${
-                          isSelected ? "text-blue-600" : "text-gray-500"
+                          isSelected ? "text-primary-ink" : "text-ink-subtle"
                         }`}
                       />
                       <div>
                         <div
                           className={`font-medium ${
-                            isSelected
-                              ? "text-blue-900 dark:text-blue-100"
-                              : "text-gray-900 dark:text-gray-100"
+                            isSelected ? "text-primary-ink" : "text-ink"
                           }`}
                         >
                           {type.label}
                         </div>
-                        <div className="text-sm text-gray-500 dark:text-gray-400">
+                        <div className="text-sm text-ink-subtle">
                           {type.description}
                         </div>
                       </div>
@@ -307,7 +312,7 @@ export default function BudgetCreationModal({
           {/* Conditional fields based on budget type */}
           {formData.budgetType === "CATEGORY" && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Category *
               </label>
               <select
@@ -315,10 +320,10 @@ export default function BudgetCreationModal({
                 onChange={(e) =>
                   handleInputChange("targetValue", e.target.value)
                 }
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.targetValue
-                    ? "border-red-500"
-                    : "border-gray-300 dark:border-gray-600"
+                    ? "border-negative"
+                    : "border-border-strong"
                 }`}
               >
                 <option value="">Select a category</option>
@@ -329,7 +334,7 @@ export default function BudgetCreationModal({
                 ))}
               </select>
               {errors.targetValue && (
-                <p className="mt-1 text-sm text-red-600">
+                <p className="mt-1 text-sm text-negative-ink">
                   {errors.targetValue}
                 </p>
               )}
@@ -338,7 +343,7 @@ export default function BudgetCreationModal({
 
           {formData.budgetType === "MERCHANT" && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Merchant Name *
               </label>
               <input
@@ -349,10 +354,10 @@ export default function BudgetCreationModal({
                   handleInputChange("merchantName", e.target.value)
                 }
                 placeholder="e.g., Starbucks, Amazon"
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   errors.merchantName
-                    ? "border-red-500"
-                    : "border-gray-300 dark:border-gray-600"
+                    ? "border-negative"
+                    : "border-border-strong"
                 }`}
               />
               <datalist id="merchant-suggestions">
@@ -361,7 +366,7 @@ export default function BudgetCreationModal({
                 ))}
               </datalist>
               {errors.merchantName && (
-                <p className="mt-1 text-sm text-red-600">
+                <p className="mt-1 text-sm text-negative-ink">
                   {errors.merchantName}
                 </p>
               )}
@@ -370,16 +375,14 @@ export default function BudgetCreationModal({
 
           {formData.budgetType === "ACCOUNT" && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Account *
               </label>
               <select
                 value={formData.accountId || ""}
                 onChange={(e) => handleInputChange("accountId", e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  errors.accountId
-                    ? "border-red-500"
-                    : "border-gray-300 dark:border-gray-600"
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  errors.accountId ? "border-negative" : "border-border-strong"
                 }`}
               >
                 <option value="">Select an account</option>
@@ -390,7 +393,9 @@ export default function BudgetCreationModal({
                 ))}
               </select>
               {errors.accountId && (
-                <p className="mt-1 text-sm text-red-600">{errors.accountId}</p>
+                <p className="mt-1 text-sm text-negative-ink">
+                  {errors.accountId}
+                </p>
               )}
             </div>
           )}
@@ -398,11 +403,11 @@ export default function BudgetCreationModal({
           {/* Amount and Period */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Budget Amount *
               </label>
               <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-ink-subtle" />
                 <input
                   type="number"
                   min="0"
@@ -412,26 +417,26 @@ export default function BudgetCreationModal({
                     handleInputChange("amount", parseFloat(e.target.value) || 0)
                   }
                   placeholder="0.00"
-                  className={`w-full pl-10 pr-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    errors.amount
-                      ? "border-red-500"
-                      : "border-gray-300 dark:border-gray-600"
+                  className={`w-full pl-10 pr-3 py-2 border rounded-lg bg-surface text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary ${
+                    errors.amount ? "border-negative" : "border-border-strong"
                   }`}
                 />
               </div>
               {errors.amount && (
-                <p className="mt-1 text-sm text-red-600">{errors.amount}</p>
+                <p className="mt-1 text-sm text-negative-ink">
+                  {errors.amount}
+                </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Period *
               </label>
               <select
                 value={formData.period}
                 onChange={(e) => handleInputChange("period", e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {PERIODS.map((period) => (
                   <option key={period.value} value={period.value}>
@@ -445,26 +450,26 @@ export default function BudgetCreationModal({
           {/* Date Range */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 Start Date *
               </label>
               <input
                 type="date"
                 value={formData.startDate}
                 onChange={(e) => handleInputChange("startDate", e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  errors.startDate
-                    ? "border-red-500"
-                    : "border-gray-300 dark:border-gray-600"
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  errors.startDate ? "border-negative" : "border-border-strong"
                 }`}
               />
               {errors.startDate && (
-                <p className="mt-1 text-sm text-red-600">{errors.startDate}</p>
+                <p className="mt-1 text-sm text-negative-ink">
+                  {errors.startDate}
+                </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-ink-muted mb-2">
                 End Date {formData.period === "CUSTOM" && "*"}
               </label>
               <input
@@ -474,25 +479,25 @@ export default function BudgetCreationModal({
                   handleInputChange("endDate", e.target.value || undefined)
                 }
                 disabled={formData.period !== "CUSTOM"}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`flex h-10 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 ${
                   formData.period !== "CUSTOM"
-                    ? "bg-gray-100 dark:bg-gray-600 cursor-not-allowed"
+                    ? "bg-surface-sunken cursor-not-allowed"
                     : ""
                 } ${
-                  errors.endDate
-                    ? "border-red-500"
-                    : "border-gray-300 dark:border-gray-600"
+                  errors.endDate ? "border-negative" : "border-border-strong"
                 }`}
               />
               {errors.endDate && (
-                <p className="mt-1 text-sm text-red-600">{errors.endDate}</p>
+                <p className="mt-1 text-sm text-negative-ink">
+                  {errors.endDate}
+                </p>
               )}
             </div>
           </div>
 
           {/* Alert Threshold */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-ink-muted mb-2">
               Alert Threshold: {formData.alertThreshold}%
             </label>
             <input
@@ -504,41 +509,32 @@ export default function BudgetCreationModal({
               onChange={(e) =>
                 handleInputChange("alertThreshold", parseInt(e.target.value))
               }
-              className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              className="w-full h-2 bg-border rounded-lg appearance-none cursor-pointer"
             />
-            <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <div className="flex justify-between text-xs text-ink-subtle mt-1">
               <span>50%</span>
               <span>100%</span>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              You'll be alerted when spending reaches this percentage of your
+            <p className="text-sm text-ink-subtle mt-1">
+              You&apos;ll be alerted when spending reaches this percentage of your
               budget
             </p>
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            >
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
-            >
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading && (
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-surface/30 border-t-white rounded-full animate-spin" />
               )}
               {isEditing ? "Update Budget" : "Create Budget"}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
     </div>
   );
 }
-

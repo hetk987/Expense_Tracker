@@ -16,12 +16,10 @@ export default function AuthWrapper({ children, fallback }: AuthWrapperProps) {
         {fallback || (
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-                Welcome to Expense Tracker
+              <h1 className="font-display text-2xl text-ink mb-4">
+                Het&apos;s Expenses
               </h1>
-              <p className="text-gray-600 dark:text-gray-300 mb-6">
-                Please sign in to access your expense tracking dashboard.
-              </p>
+              <p className="text-ink-muted mb-6">Sign in to continue.</p>
             </div>
           </div>
         )}

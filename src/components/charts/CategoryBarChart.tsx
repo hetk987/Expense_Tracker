@@ -1,188 +1,118 @@
 "use client";
 
+import { useMemo } from "react";
 import { Bar } from "react-chartjs-2";
 import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
   BarElement,
-  Title,
   Tooltip,
-  Legend,
   ChartOptions,
 } from "chart.js";
 import { CategoryData } from "@/types";
 import {
   CHART_COLORS,
+  chartFont,
   getCommonChartOptions,
   getThemeColors,
 } from "@/lib/chartConfig";
-import { useTheme } from "@/hooks/useTheme";
+import { collapseTail } from "@/lib/chartUtils";
+import { formatCurrency } from "@/lib/utils";
+import { ChartEmptyOrError } from "@/components/charts/ChartPlaceholder";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend
-);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 interface CategoryBarChartProps {
   data: CategoryData[];
-  title?: string;
 }
 
-export default function CategoryBarChart({
-  data,
-  title = "Spending by Category",
-}: CategoryBarChartProps) {
-  const isDark = useTheme();
+/**
+ * Horizontal by design. The donut carries share-of-total; this view exists for
+ * exact comparison, and bars running left-to-right let category names read
+ * normally instead of at the 45-degree rotation a vertical axis forced.
+ */
+export default function CategoryBarChart({ data }: CategoryBarChartProps) {
+  const bars = useMemo(() => {
+    const valid = (data ?? []).filter(
+      (item) =>
+        item &&
+        item.category &&
+        typeof item.amount === "number" &&
+        item.amount > 0,
+    );
+    return collapseTail(valid, { max: 8, minPercent: 0 });
+  }, [data]);
 
-  // Handle undefined or null data
-  if (!data || data.length === 0) {
+  if (bars.length === 0) {
     return (
-      <div className="flex items-center justify-center h-80">
-        <div className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-              />
-            </svg>
-          </div>
-          <p className="text-gray-500 dark:text-gray-400 text-sm">
-            No data available
-          </p>
-        </div>
-      </div>
+      <ChartEmptyOrError
+        type="empty"
+        message="No data available"
+        subMessage="Sync transactions to see a breakdown"
+      />
     );
   }
 
-  // Ensure data is valid and has positive amounts
-  const validData = data.filter(
-    (item) =>
-      item &&
-      item.category &&
-      typeof item.amount === "number" &&
-      item.amount > 0
-  );
-
-  if (validData.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-80">
-        <div className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-              />
-            </svg>
-          </div>
-          <p className="text-gray-500 dark:text-gray-400 text-sm">
-            No valid data available
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const common = getCommonChartOptions<"bar">();
+  const theme = getThemeColors();
+  const family = chartFont();
 
   const chartData = {
-    labels: validData.map((item) => item.category),
+    labels: bars.map((item) => item.category),
     datasets: [
       {
-        label: "Amount ($)",
-        data: validData.map((item) => Math.abs(item.amount)),
-        backgroundColor: CHART_COLORS.primary
-          .slice(0, validData.length)
-          .map((color) => (isDark ? color + "40" : color + "20")),
-        borderColor: CHART_COLORS.primary.slice(0, validData.length),
-        borderWidth: 2,
-        borderRadius: 8,
-        borderSkipped: false,
-        hoverBackgroundColor: CHART_COLORS.primary
-          .slice(0, validData.length)
-          .map((color) => (isDark ? color + "60" : color + "40")),
-        hoverBorderColor: CHART_COLORS.primary.slice(0, validData.length),
-        hoverBorderWidth: 3,
+        label: "Amount",
+        data: bars.map((item) => item.amount),
+        // Bars encode magnitude and the axis already names each category, so
+        // this is one hue — not the categorical ramp. Coloring every bar
+        // differently would be decoration masquerading as information.
+        backgroundColor: CHART_COLORS.semantic.budget,
+        hoverBackgroundColor: CHART_COLORS.semantic.expense,
+        borderWidth: 0,
+        borderRadius: 3,
+        borderSkipped: false as const,
+        barThickness: "flex" as const,
+        maxBarThickness: 22,
       },
     ],
   };
 
   const options: ChartOptions<"bar"> = {
-    ...getCommonChartOptions(isDark),
+    ...common,
+    indexAxis: "y",
     plugins: {
-      ...getCommonChartOptions(isDark).plugins,
-      legend: {
-        display: false,
-      },
+      ...common.plugins,
+      legend: { display: false },
       tooltip: {
-        ...getCommonChartOptions(isDark).plugins?.tooltip,
+        ...common.plugins?.tooltip,
         callbacks: {
-          label: function (context: any) {
-            const label = context.label || "";
-            const value = context.parsed.y || context.parsed || 0;
-            return `${label}: $${
-              typeof value === "number" ? value.toFixed(2) : "0.00"
-            }`;
-          },
+          label: (context) =>
+            ` ${formatCurrency(Number(context.parsed.x) || 0)}`,
         },
       },
     },
     scales: {
+      // Value axis is horizontal now, so the gridlines swap sides with it.
       x: {
-        grid: {
-          color: getThemeColors(isDark).grid,
-        },
+        grid: { color: theme.grid },
+        border: { display: false },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
-          font: {
-            size: 12,
-            family:
-              '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-          },
+          color: theme.text.muted,
+          font: { size: 11, family },
           padding: 8,
-          maxRotation: 45,
-          minRotation: 0,
-        },
-        border: {
-          display: false,
+          maxTicksLimit: 5,
+          callback: (value) => `$${Number(value).toFixed(0)}`,
         },
       },
       y: {
-        grid: {
-          color: getThemeColors(isDark).grid,
-        },
+        grid: { display: false },
+        border: { color: theme.border },
         ticks: {
-          color: getThemeColors(isDark).text.secondary,
-          font: {
-            size: 12,
-            family:
-              '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-          },
+          color: theme.text.muted,
+          font: { size: 12, family },
           padding: 8,
-          callback: function (value: any) {
-            return `$${typeof value === "number" ? value.toFixed(0) : "0"}`;
-          },
-        },
-        border: {
-          display: false,
+          crossAlign: "far" as const,
         },
       },
     },

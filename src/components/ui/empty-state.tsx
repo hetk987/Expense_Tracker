@@ -30,18 +30,16 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   className,
 }) => {
   return (
-    <div className={cn("text-center py-16 px-6", className)}>
+    <div className={cn("px-6 py-14 text-center", className)}>
       {Icon && (
-        <div className="w-24 h-24 mx-auto mb-6 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-700 rounded-3xl flex items-center justify-center">
-          <Icon className="h-12 w-12 text-gray-400 dark:text-gray-500" />
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-surface-sunken">
+          <Icon className="h-7 w-7 text-ink-subtle" strokeWidth={1.75} />
         </div>
       )}
 
-      <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
-        {title}
-      </h3>
+      <h3 className="font-display text-xl text-ink mb-2">{title}</h3>
 
-      <p className="text-gray-600 dark:text-gray-400 mb-8 max-w-md mx-auto leading-relaxed">
+      <p className="mx-auto mb-7 max-w-sm text-sm leading-relaxed text-ink-muted">
         {description}
       </p>
 
@@ -49,7 +47,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         {action && (
           <Button
             variant={action.variant || "default"}
-            size="lg"
+            size="default"
             onClick={action.onClick}
             asChild={!!action.href}
           >
@@ -64,7 +62,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         {secondaryAction && (
           <Button
             variant="ghost"
-            size="lg"
+            size="default"
             onClick={secondaryAction.onClick}
             asChild={!!secondaryAction.href}
           >

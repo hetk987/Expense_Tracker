@@ -1,87 +1,66 @@
 import * as React from "react";
+import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@/lib/utils";
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?:
-    | "default"
-    | "destructive"
-    | "outline"
-    | "secondary"
-    | "ghost"
-    | "link";
+    "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
   size?: "default" | "sm" | "lg" | "icon" | "xl";
   asChild?: boolean;
 }
 
-const Button = React.forwardRef<
-  HTMLDivElement | HTMLButtonElement,
-  ButtonProps
->(
+// Filled variants use the darker `-ink` step: white on the mid-tone fills is
+// only ~3.7:1, which fails AA for label text.
+const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
+  default: "bg-primary-ink text-surface hover:bg-primary-ink-hover shadow-soft",
+  destructive:
+    "bg-negative-ink text-surface hover:bg-negative-ink-hover shadow-soft",
+  outline:
+    "border border-border-strong bg-surface text-ink hover:bg-surface-sunken hover:border-ink-subtle",
+  secondary: "bg-surface-sunken text-ink hover:bg-border",
+  ghost: "text-ink-muted hover:bg-surface-sunken hover:text-ink",
+  link: "text-primary-ink underline-offset-4 hover:underline",
+};
+
+const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
+  default: "h-10 px-4 py-2",
+  sm: "h-9 px-3 text-[13px]",
+  lg: "h-11 px-6",
+  icon: "h-10 w-10",
+  xl: "h-12 px-7 text-base",
+};
+
+const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
       className,
       variant = "default",
       size = "default",
       asChild = false,
-      children,
       ...props
     },
-    ref
+    ref,
   ) => {
-    const baseClasses =
-      "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
-
-    const variantClasses = {
-      default:
-        "bg-primary-600 text-white hover:bg-primary-700 dark:bg-primary-600 dark:hover:bg-primary-700",
-      destructive:
-        "bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700",
-      outline:
-        "border border-gray-300 bg-white hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-200",
-      secondary:
-        "bg-gray-200 text-gray-900 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600",
-      ghost: "hover:bg-gray-100 dark:hover:bg-gray-800 dark:text-gray-200",
-      link: "text-primary-600 underline-offset-4 hover:underline dark:text-primary-400",
-    };
-
-    const sizeClasses = {
-      default: "h-10 px-4 py-2",
-      sm: "h-9 rounded-md px-3",
-      lg: "h-11 rounded-md px-8",
-      icon: "h-10 w-10",
-      xl: "h-12 px-6 py-3 text-lg",
-    };
-
-    const classes = cn(
-      baseClasses,
-      variantClasses[variant],
-      sizeClasses[size],
-      className
-    );
-
-    if (asChild) {
-      return (
-        <div
-          className={classes}
-          ref={ref as React.Ref<HTMLDivElement>}
-          {...(props as React.HTMLAttributes<HTMLDivElement>)}
-        >
-          {children}
-        </div>
-      );
-    }
+    // Slot merges props into the child, so `asChild` keeps the real element.
+    // This used to render a plain <div>, which made every asChild button
+    // non-focusable and stripped its button semantics.
+    const Comp = asChild ? Slot : "button";
 
     return (
-      <button
-        className={classes}
-        ref={ref as React.Ref<HTMLButtonElement>}
+      <Comp
+        className={cn(
+          "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+          "disabled:pointer-events-none disabled:opacity-50",
+          variantClasses[variant],
+          sizeClasses[size],
+          className,
+        )}
+        ref={ref}
         {...props}
-      >
-        {children}
-      </button>
+      />
     );
-  }
+  },
 );
 Button.displayName = "Button";
 
