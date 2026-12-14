@@ -66,6 +66,9 @@ importers:
         specifier: ^3.6.0
         version: 3.6.0
     devDependencies:
+      '@clerk/shared':
+        specifier: 3.47.8
+        version: 3.47.8(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@eslint/eslintrc':
         specifier: ^3.3.7
         version: 3.3.7

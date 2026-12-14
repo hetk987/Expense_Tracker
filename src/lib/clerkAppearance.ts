@@ -1,4 +1,4 @@
-import type { Appearance } from "@clerk/types";
+import type { Appearance } from "@clerk/shared/types";
 
 /**
  * Clerk renders its own chrome, so without this the sign-in card and the user

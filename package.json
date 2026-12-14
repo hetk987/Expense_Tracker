@@ -31,6 +31,7 @@
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
+    "@clerk/shared": "3.47.8",
     "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^24.7.2",
     "@types/react": "19.2.2",
