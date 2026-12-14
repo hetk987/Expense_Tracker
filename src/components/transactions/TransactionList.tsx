@@ -6,6 +6,7 @@ import { Clock } from "lucide-react";
 import { format, isToday, isYesterday, isThisYear } from "date-fns";
 import { PlaidTransaction } from "@/types";
 import { getAccountColor } from "@/lib/accountColors";
+import { isCreditCardPayment } from "@/lib/chartUtils";
 import { createLocalDate, formatCurrency } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
@@ -186,7 +187,12 @@ function groupByDay(transactions: PlaidTransaction[]): DayGroup[] {
       groups.set(key, group);
     }
 
-    group.net += transaction.amount;
+    // Paying off a card isn't spending (and would otherwise cancel out the
+    // day's purchases), so it's listed but left out of the subtotal — the
+    // same rule the dashboard totals use. Refunds still net against the day.
+    if (!isCreditCardPayment(transaction)) {
+      group.net += transaction.amount;
+    }
     group.transactions.push(transaction);
   });
 
@@ -247,7 +253,12 @@ export default function TransactionList({
           <header className="sticky top-[var(--header-h)] z-[1] flex items-baseline justify-between gap-3 border-y border-border bg-surface-sunken/95 px-5 py-1.5 backdrop-blur-sm">
             <span className="eyebrow">{group.label}</span>
             <span className="tabular text-[12px] text-ink-muted">
-              {group.net >= 0 ? "−" : "+"}
+              {/* A payments-only day nets to zero: show $0.00, not −$0.00. */}
+              {Math.round(group.net * 100) > 0
+                ? "−"
+                : Math.round(group.net * 100) < 0
+                  ? "+"
+                  : ""}
               {formatCurrency(Math.abs(group.net))}
             </span>
           </header>
