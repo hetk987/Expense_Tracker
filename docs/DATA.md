@@ -61,7 +61,7 @@ before trusting recent-history signals.
 | `accountId` | | → `PlaidAccount.id` |
 | `amount`, `currency` | `amount`, `iso_currency_code` | Decimal(12,2) |
 | `date` | `date` | The day it **posted**. Stored as UTC midnight; treat it as a calendar date |
-| `authorizedDate` | `authorized_date` | The day the purchase was **made**. Prefer this for "when did I buy it" and for quarterly categories. It can be days earlier than `date`, so a late-March purchase can post in April (Discover/Freedom-style rotations) |
+| `authorizedDate` | `authorized_date`, else the matched pending charge's `date` | The day the purchase was **made**. Prefer this for "when did I buy it" and for quarterly categories. It can be days earlier than `date`, so a late-March purchase can post in April (Discover/Freedom-style rotations). Often NULL — see below |
 | `name` | `name` | Raw-ish descriptor, e.g. "WM SUPERCENTER #1700" |
 | `merchantName` | `merchant_name` | Cleaned merchant, e.g. "Walmart". **Owner-editable** |
 | `category` | PFC primary | **Display category, owner-editable.** Budgets and charts use it |
@@ -77,6 +77,8 @@ before trusting recent-history signals.
 | `transactionType` | `transaction_type` | Deprecated by Plaid (`digital`, `place`, `special`, `unresolved`) |
 | `categoryIcon` | PFC icon URL | UI only |
 | `userEditedAt` | | Set when the owner edited the row in the app. Sync then leaves the editable columns (name, merchant, category, amount, date, pending, channel, type) alone, but still refreshes every Plaid enrichment column |
+
+**Where `authorizedDate` comes from.** Plaid only sends `authorized_date` when the issuer reports it; Capital One and Discover mostly don't (as of Dec 2026 only Lyft rides had it). When it is missing, the sync recovers the purchase day from the pending charge: a pending transaction's `date` is the day it happened, and when it posts Plaid removes it and adds the posted one. If Plaid links the two (`pending_transaction_id`) that link is used; otherwise the sync pairs them itself — same card, same merchant (`merchantEntityId`, else merchant name or descriptor prefix), posted 0–10 days later, amount within 25% — and only when the pair is unambiguous both ways. Anything else stays NULL rather than guessed, so use `coalesce("authorizedDate", date)` and treat NULL as "posting date only". This works only for charges the app saw while pending (from 2026-12-13 on); older rows have no recoverable purchase date.
 
 #### Counterparties and intermediaries
 

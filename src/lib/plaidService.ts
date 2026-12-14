@@ -11,6 +11,7 @@ import {
 import { Prisma, type PlaidItem } from "@prisma/client";
 import { prisma } from "./prismaClient";
 import { plaidClient, plaidErrorCode, plaidErrorMessage } from "./plaidClient";
+import { matchPendingToPosted, type ChargeForMatching } from "./pendingMatch";
 import { OWNER_ID } from "./owner";
 import { utcDayStart, utcDayEnd, ANALYTICS_TRANSACTION_LIMIT } from "./utils";
 import {
@@ -98,7 +99,11 @@ function plaidOwnedFields(t: PlaidApiTransaction) {
     pfcPrimary: t.personal_finance_category?.primary ?? null,
     pfcDetailed: t.personal_finance_category?.detailed ?? null,
     pfcConfidence: t.personal_finance_category?.confidence_level ?? null,
-    authorizedDate: t.authorized_date ? plaidDate(t.authorized_date) : null,
+    // Only when Plaid has one. Many issuers never send it, and the purchase
+    // date recovered from the pending charge must survive later updates.
+    ...(t.authorized_date
+      ? { authorizedDate: plaidDate(t.authorized_date) }
+      : {}),
     storeNumber: t.location?.store_number ?? null,
     city: t.location?.city ?? null,
     region: t.location?.region ?? null,
@@ -124,6 +129,20 @@ function editableFields(t: PlaidApiTransaction) {
     transactionType: t.transaction_type ?? null,
   };
 }
+
+/** A stored pending row that a newly posted charge replaced. */
+type ReplacedPendingRow = {
+  plaidTransactionId: string;
+  accountId: string;
+  date: Date;
+  amount: Prisma.Decimal;
+  name: string;
+  merchantName: string | null;
+  merchantEntityId: string | null;
+  category: string;
+  pending: boolean;
+  userEditedAt: Date | null;
+};
 
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -850,30 +869,12 @@ export class PlaidService {
       rows.forEach((r) => existing.set(r.plaidTransactionId, r));
     }
 
-    // When a pending transaction the owner edited posts, Plaid issues a new
-    // transaction_id. Carry the owner's labels across to the posted row.
-    const pendingIds = Array.from(incoming.values())
-      .map(({ t }) => t.pending_transaction_id)
-      .filter((id): id is string => !!id);
-    const editedPending = new Map<
-      string,
-      { name: string; merchantName: string | null; category: string }
-    >();
-    for (const group of chunk(pendingIds, 1000)) {
-      const rows = await prisma.plaidTransaction.findMany({
-        where: {
-          plaidTransactionId: { in: group },
-          userEditedAt: { not: null },
-        },
-        select: {
-          plaidTransactionId: true,
-          name: true,
-          merchantName: true,
-          category: true,
-        },
-      });
-      rows.forEach((r) => editedPending.set(r.plaidTransactionId, r));
-    }
+    const replaced = await this.findReplacedPendingRows(
+      incoming,
+      existing,
+      updates.removed,
+      accountMap,
+    );
 
     const toCreate: Prisma.PlaidTransactionCreateManyInput[] = [];
     const toUpdate: Array<{
@@ -896,20 +897,25 @@ export class PlaidService {
         if (isAdded) added++;
         else modified++;
       } else if (isAdded) {
-        const carried = t.pending_transaction_id
-          ? editedPending.get(t.pending_transaction_id)
-          : undefined;
+        const before = replaced.get(id);
         toCreate.push({
           plaidTransactionId: id,
           accountId: accountMap.get(t.account_id)!,
           ...editableFields(t),
           ...plaidOwnedFields(t),
-          ...(carried && {
-            name: carried.name,
-            merchantName: carried.merchantName,
-            category: carried.category,
-            userEditedAt: new Date(),
-          }),
+          // The pending charge's date is the day of purchase.
+          ...(before && !t.authorized_date && before.date <= plaidDate(t.date)
+            ? { authorizedDate: before.date }
+            : {}),
+          // Labels the owner gave the pending charge carry over.
+          ...(before?.userEditedAt
+            ? {
+                name: before.name,
+                merchantName: before.merchantName,
+                category: before.category,
+                userEditedAt: new Date(),
+              }
+            : {}),
         });
         added++;
       }
@@ -940,6 +946,115 @@ export class PlaidService {
     }
 
     return { added, modified, removed };
+  }
+
+  /**
+   * When a pending charge posts, Plaid removes it and adds the posted charge
+   * under a new transaction_id. Returns, per newly posted transaction id, the
+   * pending row it replaced — read before this batch's removals are applied.
+   *
+   * Uses Plaid's pending_transaction_id when present. Otherwise falls back to
+   * matchPendingToPosted against the pending rows removed in this batch
+   * (same card, same merchant, posted 0–10 days later, amount within 25%,
+   * unambiguous both ways).
+   */
+  private static async findReplacedPendingRows(
+    incoming: Map<string, { t: PlaidApiTransaction; isAdded: boolean }>,
+    existing: Map<string, unknown>,
+    removed: RemovedTransaction[],
+    accountMap: Map<string, string>,
+  ) {
+    const newlyPosted = Array.from(incoming.values())
+      .filter(
+        ({ t, isAdded }) =>
+          isAdded && !t.pending && !existing.has(t.transaction_id),
+      )
+      .map(({ t }) => t);
+    if (newlyPosted.length === 0) {
+      return new Map<string, ReplacedPendingRow>();
+    }
+
+    const linkedIds = newlyPosted
+      .map((t) => t.pending_transaction_id)
+      .filter((id): id is string => !!id);
+    const lookupIds = Array.from(
+      new Set([...linkedIds, ...removed.map((r) => r.transaction_id)]),
+    );
+
+    const rows = new Map<string, ReplacedPendingRow>();
+    for (const group of chunk(lookupIds, 1000)) {
+      const found = await prisma.plaidTransaction.findMany({
+        where: { plaidTransactionId: { in: group } },
+        select: {
+          plaidTransactionId: true,
+          accountId: true,
+          date: true,
+          amount: true,
+          name: true,
+          merchantName: true,
+          merchantEntityId: true,
+          category: true,
+          pending: true,
+          userEditedAt: true,
+        },
+      });
+      found.forEach((r) => rows.set(r.plaidTransactionId, r));
+    }
+
+    const result = new Map<string, ReplacedPendingRow>();
+    const unlinked: PlaidApiTransaction[] = [];
+    for (const t of newlyPosted) {
+      const linked = t.pending_transaction_id
+        ? rows.get(t.pending_transaction_id)
+        : undefined;
+      if (linked) result.set(t.transaction_id, linked);
+      else unlinked.push(t);
+    }
+
+    const claimed = new Set(
+      Array.from(result.values()).map((r) => r.plaidTransactionId),
+    );
+    const ourAccountIds = new Set(accountMap.values());
+    const removedPending = Array.from(rows.values()).filter(
+      (r) =>
+        r.pending &&
+        ourAccountIds.has(r.accountId) &&
+        !claimed.has(r.plaidTransactionId),
+    );
+    if (unlinked.length === 0 || removedPending.length === 0) return result;
+
+    const toCharge = (r: ReplacedPendingRow): ChargeForMatching => ({
+      id: r.plaidTransactionId,
+      accountId: r.accountId,
+      date: r.date,
+      amount: Number(r.amount),
+      name: r.name,
+      merchantName: r.merchantName,
+      merchantEntityId: r.merchantEntityId,
+    });
+    const pairs = matchPendingToPosted(
+      unlinked.map((t) => ({
+        id: t.transaction_id,
+        // Plaid's account id → ours, to compare with the stored pending rows.
+        accountId: accountMap.get(t.account_id)!,
+        date: plaidDate(t.date),
+        amount: t.amount,
+        name: t.name,
+        merchantName: t.merchant_name ?? null,
+        merchantEntityId: t.merchant_entity_id ?? null,
+      })),
+      removedPending.map(toCharge),
+    );
+
+    for (const [postedId, pendingCharge] of pairs) {
+      result.set(postedId, rows.get(pendingCharge.id)!);
+    }
+    if (pairs.size > 0) {
+      console.log(
+        `Matched ${pairs.size} posted charge(s) to their pending version`,
+      );
+    }
+    return result;
   }
 
   /**
